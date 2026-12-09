@@ -1,56 +1,43 @@
 # Bach Motif Exploration (`B–A–C–H`, Cross Geometry & Golden Ratio)
 
-An automated symbolic music analysis of **704 unique J.S. Bach compositions** (from 876 MIDI files) searching for Bach's musical cryptogram — **B♭ – A – C – B♮** (where *B* = B♭ and *H* = B♮ in German notation) — and measuring:
+An automated symbolic music analysis of **1,121 J.S. Bach works** — **704 unique MIDI files (with automated repeat-folding)** + **417 score-verified Humdrum `**kern` files** — searching for Bach's musical cryptogram (**B♭ – A – C – B♮**, where *B* = B♭ and *H* = B♮ in German notation) and measuring:
 
-1. **Cruciform ("Cross") Geometry**: Whether the four notes form a geometric cross in 2D pitch–time space, where the crossbar (`B♭ → B♮`) intersects the vertical shaft (`A → C`), along with exact intersection symmetry, orthogonality angle, area, and contrapuntal voice-crossing.
-2. **Golden Ratio ($\Phi$) Placement**: Whether each motif lands near or straddles $\phi^{-1} \approx 0.6180$ or $1 - \phi^{-1} \approx 0.3820$ across four independent measurements: **bars (measures)**, **beats/ticks**, **wall-clock seconds** (tempo-aware), and **cumulative note count**.
-3. **Double Crosses**: Compositions where Bach spells his name twice with a **larger cross** nested over, overlapping, or paired with a **smaller cross**.
+1. **Cruciform ("Cross") Geometry**: Whether the four notes form a geometric cross in 2D pitch–time space where the crossbar (`B♭ → B♮`) intersects the vertical shaft (`A → C`), with exact intersection symmetry, orthogonality angle, area, and contrapuntal voice-crossing.
+2. **Repeat-Aware Golden Ratio ($\Phi$) Placement**: Because raw MIDI unrolls binary repeats into linear time, the analyzer automatically detects and folds repeated bar blocks (tolerating 1st/2nd endings) and cross-validates against repeat-free Humdrum `**kern` scores — reporting **both Notated (repeat-folded)** and **Performed** $\Phi$ proximity across bars, beats/ticks, seconds, and cumulative note count.
+3. **Enharmonic Verification**: On Humdrum `**kern` scores, verifies that Bach literally spelled `B♭–A–C–B♮` (not enharmonic coincidences like `A♯–A–C–B`).
+4. **Double Crosses**: Compositions where Bach spells his name twice with a **larger cross** over/paired with a **smaller cross** (deduplicated across repeated sections).
 
-> **Interactive Explorer**: Browse all detected motifs with live **VexFlow** sheet music excerpts, 2D pitch–time cross geometry diagrams, $\Phi$ timelines, and Web Audio playback on GitHub Pages:  
+> **Interactive Explorer**: Browse all detected motifs with live **VexFlow** sheet music excerpts, a **Notated vs. Performed Bars** toggle, 2D cross geometry diagrams, $\Phi$ timelines, and Web Audio playback:  
 > **https://jbaylies.github.io/Bach_Motif_Exploration/**
 
 ---
 
-## Highlights from the Corpus
+## Highlights from the Unified Corpus
 
-- **704 unique works analyzed** (2,045,311 notes parsed with zero errors) from [Bach Central](http://www.bachcentral.com/) and [Dave's J.S. Bach Page](http://www.jsbach.net/midi/).
-- **45 works** contain direct melodic `B–A–C–H` occurrences (**39 works / 64 instances** forming true geometric crosses), plus **14** salient long-note and **5** structural downbeat macro-crosses.
-- **English Suite No. 6 in D minor, BWV 811 (Gigue)** leads the corpus with **6 direct `B–A–C–H` crosses** and **2 larger-over-smaller double-cross pairs** — one sitting right at `0.6052` (within 1.29% of $\phi^{-1} = 0.6180$).
-- **Clavier-Übung III (Catechism No. 8)** features a slow cantus-firmus `B–A–C–H` cross with contrapuntal voice-crossing that **straddles $1 - \phi^{-1} = 0.3820$ across all four metrics** (bars, ticks, seconds, and note count).
-- **Corpus-level $\Phi$ test**: 15.6% of direct melodic `B–A–C–H` crosses fall within ±5% of $\phi^{-1}$ or $1 - \phi^{-1}$ in bar count (vs. 20.0% expected uniformly) — showing striking individual alignments without corpus-wide clustering above chance.
-
----
-
-## Repository Structure
-
-```text
-scripts/
-  download_bach_midi.py   # Downloads & extracts Bach MIDI archives into data/midi/
-  midi_parser.py          # Zero-dependency Standard MIDI File (SMF) parser
-  analyze_bach_phi.py     # Voice separation, B-A-C-H, cross geometry, double-cross & Phi analyzer
-  export_site_data.py     # Exports VexFlow-ready musical excerpts for the gh-pages explorer
-results/
-  summary_report.txt      # Ranked tables & statistical summary
-  bach_phi_motifs.csv     # Every detected motif with geometry & all 4 Phi metrics
-  bach_phi_double_crosses.csv
-  bach_phi_analysis.json  # Complete structured JSON output
-data/
-  manifest.json           # Index of the 876 MIDI files analyzed (raw MIDIs are gitignored)
-```
+- **1,121 works analyzed**: 704 unique MIDI works (from [Bach Central](http://www.bachcentral.com/) & [Dave's J.S. Bach Page](http://www.jsbach.net/midi/)) + 417 Humdrum `**kern` scores ([370 Four-Part Chorales](https://github.com/craigsapp/bach-370-chorales), [The Art of Fugue](https://github.com/craigsapp/art-of-the-fugue), [The Musical Offering](https://github.com/craigsapp/bach-musical-offering), and [Brandenburg Concertos](https://github.com/musedata/humdrum-bach-brandenburg)).
+- **MIDI repeat-folding**: Detected and folded **9,361 unrolled repeat bars** across **239 MIDI works**, removing **8 duplicate repeat-pass motif hits**.
+- **59 works / 87 unique direct melodic `B–A–C–H` crosses** (plus 13 salient long-note and 7 structural downbeat macro-crosses). All `**kern` hits passed strict enharmonic `B♭–A–C–B♮` verification (0 false positives).
+- **Closest Notated-Score $\Phi$ Hits**:
+  - **English Suite No. 2 in A minor, BWV 807 — Allemande** (`bwv807b.mid`, repeat-folded to 25.9 bars): bar **16.9 / 25.9 = 0.6150** — **straddles $\phi^{-1} = 0.6180$** ($\Delta = 0.31\%$).
+  - **Violin Partita No. 2 in D minor, BWV 1004 — Sarabande** (`vp2-3sar.mid`, repeat-folded to 28.0 bars): bar **18.1 / 28.0 = 0.6091** — **straddles $\phi^{-1}$** ($\Delta = 0.89\%$).
+  - **English Suite No. 6 in D minor, BWV 811 — Gigue** (`bwv811h.mid`, repeat-folded from 112 → 56 bars): bass cross at bar **36.2 / 56.0 = 0.6300** ($\Delta = 1.20\%$), plus a **unique larger-over-smaller double-cross pair** at notated bars 42.3–43.1 & 44.6–45.0.
+  - **Chorale BWV 305 (*Erbarm dich mein, o Herre Gott*, `**kern` score)**: bar **8.8 / 13.0 = 0.6012** — **straddles $\phi^{-1}$** ($\Delta = 1.68\%$).
+- **Corpus-level $\Phi$ test**: 14.9% of unique direct melodic `B–A–C–H` crosses fall within ±5% of $\phi^{-1}$ or $1-\phi^{-1}$ in notated bars (vs. 20.0% expected uniformly).
 
 ---
 
 ## Reproducing Locally
 
-All scripts use only the Python 3 standard library (no external dependencies required):
+All scripts use only the Python 3 standard library:
 
 ```bash
-# 1. Download the Bach MIDI archives (~876 MIDI files)
+# 1. Download Bach MIDI archives (~876 MIDI files) and Humdrum **kern scores (417 .krn files)
 python3 scripts/download_bach_midi.py
+python3 scripts/download_bach_kern.py
 
-# 2. Run the B-A-C-H, cross geometry, double-cross, and Golden Ratio analysis
+# 2. Run the unified repeat-folded MIDI + **kern score analysis
 python3 scripts/analyze_bach_phi.py
 
-# 3. (Optional) Export VexFlow excerpt JSON for the interactive site
+# 3. Export VexFlow excerpt JSON for the interactive site
 python3 scripts/export_site_data.py
 ```

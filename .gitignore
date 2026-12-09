@@ -1,6 +1,7 @@
-# Downloaded MIDI corpus and raw archives (regenerate via scripts/download_bach_midi.py)
+# Downloaded MIDI corpus, Humdrum **kern scores, and raw archives (regenerate via scripts/download_*.py)
 data/raw/
 data/midi/
+data/kern/
 
 # Generated static site build directory (deployed on the gh-pages branch)
 site/

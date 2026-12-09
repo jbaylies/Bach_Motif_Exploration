@@ -20,6 +20,7 @@ from typing import Dict, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from midi_parser import NoteEvent, parse_midi
+from kern_parser import parse_kern
 from analyze_bach_phi import extract_voices
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -246,7 +247,13 @@ def main():
     mid_id = 0
     for w in works:
         rel_path = w["rel_path"]
-        bach_motifs = [m for m in w["motifs"] if m["motif_type"] == "BACH"]
+        bach_motifs = [
+            m
+            for m in w["motifs"]
+            if m["motif_type"] == "BACH"
+            and not m.get("in_repeated_pass", False)
+            and m.get("enharmonic_verified", True) is not False
+        ]
         if not bach_motifs and not w["double_crosses"]:
             continue
 
@@ -257,9 +264,9 @@ def main():
             bwv = w["bwv"] or "—"
             pretty_title = w["title"]
 
-        # Parse MIDI once per work
+        # Parse MIDI or **kern once per work
         if rel_path not in midi_cache:
-            song = parse_midi(BASE_DIR / rel_path)
+            song = parse_kern(BASE_DIR / rel_path) if w.get("source_format") == "kern_score" else parse_midi(BASE_DIR / rel_path)
             voices_dict = dict(extract_voices(song.notes, song.ticks_per_beat))
             midi_cache[rel_path] = (song, voices_dict)
         song, voices_dict = midi_cache[rel_path]
@@ -270,13 +277,15 @@ def main():
             g = m["geometry"]
             p = m["phi"]
             best_phi_dist = min(
+                p["notated_bars"]["min_phi_dist"],
                 p["bars"]["min_phi_dist"],
                 p["ticks"]["min_phi_dist"],
                 p["seconds"]["min_phi_dist"],
                 p["notes"]["min_phi_dist"],
             )
             straddles_any = any(
-                p[k]["straddles_phi_major"] or p[k]["straddles_phi_minor"] for k in ("bars", "ticks", "seconds", "notes")
+                p[k]["straddles_phi_major"] or p[k]["straddles_phi_minor"]
+                for k in ("notated_bars", "bars", "ticks", "seconds", "notes")
             )
 
             # Compute relative pitch-time coords for the 4 motif notes specifically
@@ -307,14 +316,22 @@ def main():
                 {
                     "id": mid_id,
                     "file": rel_path,
+                    "source_format": w.get("source_format", "midi"),
+                    "repeats_detected": w.get("repeats_detected", 0),
+                    "folded_repeat_bar_count": w.get("folded_repeat_bar_count", 0),
+                    "enharmonic_verified": m.get("enharmonic_verified"),
                     "bwv": bwv,
                     "title": pretty_title,
                     "detection_mode": m["detection_mode"],
-                    "voice": m["voice"],
+                    "voice": m.get("voice_display", m["voice"]),
                     "start_bar": m["start_bar"],
                     "center_bar": m["center_bar"],
                     "end_bar": m["end_bar"],
                     "total_bars": w["total_bars"],
+                    "notated_start_bar": m["notated_start_bar"],
+                    "notated_center_bar": m["notated_center_bar"],
+                    "notated_end_bar": m["notated_end_bar"],
+                    "notated_total_bars": w["notated_total_bars"],
                     "total_seconds": w["total_seconds"],
                     "is_cross": g["is_cross"],
                     "contour_type": g["contour_type"],
@@ -341,13 +358,13 @@ def main():
             dc_copy["title"] = pretty_title
             double_cross_records.append(dc_copy)
 
-    # Sort motifs: crosses first, then direct_melodic first, then closest to Phi (bars)
+    # Sort motifs: crosses first, then direct_melodic first, then closest to notated Phi (bars)
     mode_rank = {"direct_melodic": 0, "salient_long_note": 1, "structural_downbeat": 2}
     motif_records.sort(
         key=lambda r: (
             0 if r["is_cross"] else 1,
             mode_rank.get(r["detection_mode"], 3),
-            r["phi"]["bars"]["min_phi_dist"],
+            r["phi"]["notated_bars"]["min_phi_dist"],
         )
     )
 

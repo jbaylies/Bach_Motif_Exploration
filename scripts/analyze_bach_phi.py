@@ -1,37 +1,31 @@
 #!/usr/bin/env python3
 """
-Comprehensive J.S. Bach MIDI Analyzer for:
+Unified J.S. Bach Symbolic Analyzer (MIDI with Repeat-Folding + Humdrum **kern Scores) for:
 1. The B-A-C-H motif (Bb - A - C - B natural; MIDI pitch classes 10, 9, 0, 11),
-   plus optional tracking of retrograde H-C-A-B (11, 0, 9, 10).
-2. Cruciform ("cross shape") geometric analysis in 2D pitch-time space:
-   - Exact segment intersection of crossbar (P1->P4: Bb->B) and shaft (P2->P3: A->C)
-   - Cross center, orthogonality angle, symmetry (u, v), span, and area
-   - Multi-voice contrary-motion voice-crossing detection
-3. Double-cross detection ("larger cross over smaller cross"):
-   - Nested, overlapping, or paired B-A-C-H crosses across voices/scales
-   - Includes both direct melodic voices (augmentation over diminution) and
-     structural downbeat macro-crosses over local micro-crosses
-4. Golden Ratio (Phi) proximity analysis:
-   - Primary golden section: phi^-1 = 0.6180339887...
-   - Complementary golden section: 1 - phi^-1 = 0.3819660113...
-   - Evaluated across 4 independent measurements: bars (measures), beats/ticks,
-     wall-clock seconds (tempo-aware), and cumulative note-count index.
+   with true enharmonic spelling verification on **kern scores (Bb vs A#).
+2. Cruciform ("cross shape") geometric analysis in 2D pitch-time space.
+3. Double-cross detection ("larger cross over smaller cross").
+4. Automated MIDI repeat-folding: detects unrolled verbatim repeat sections (binary repeats
+   with 1st/2nd endings), reconstructs notated (unrepeated) bar counts, flags duplicate motifs
+   occurring in repeated passes, and computes Golden Ratio (Phi) proximity in BOTH:
+     - Notated score bars (repeats folded — matches printed scores)
+     - Performed bars / ticks / seconds / notes (as played in MIDI)
 """
 
+import bisect
 import csv
 import hashlib
 import json
 import math
-import os
 import re
 import sys
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from midi_parser import MidiSong, NoteEvent, parse_midi
+from kern_parser import KernSong, parse_kern
 
 PHI_MAJOR = (math.sqrt(5) - 1.0) / 2.0  # 0.6180339887498949
 PHI_MINOR = 1.0 - PHI_MAJOR              # 0.3819660112501051
@@ -47,14 +41,98 @@ def midi_to_name(pitch: int) -> str:
     return f"{NOTE_NAMES[pitch % 12]}{octave}"
 
 
+def detect_midi_repeats(
+    song: MidiSong, bar_cache, piece_start_bar: int, total_bars_int: int
+) -> Tuple[List[Dict], Set[int]]:
+    """
+    Detect unrolled contiguous repeat sections in MIDI files using per-bar pitch/onset
+    fingerprints (allowing 1st/2nd ending differences on the final bar of a repeated block).
+
+    Returns:
+      - repeat_blocks: list of dicts describing each detected repeated section
+      - folded_bars: set of 0-indexed bar offsets (relative to piece_start_bar) belonging
+        to the second pass of a repeat, to be excluded from notated bar count.
+    """
+    if total_bars_int < 8:
+        return [], set()
+
+    bars: Dict[int, Set[Tuple[int, int]]] = defaultdict(set)
+    for n in song.notes:
+        b_cont = song.tick_to_bar(n.start_tick, bar_cache) - piece_start_bar
+        b_idx = int(math.floor(b_cont + 1e-6))
+        if 0 <= b_idx < total_bars_int:
+            grid_pos = int(round((b_cont - b_idx) * 16))
+            bars[b_idx].add((grid_pos, n.pitch))
+
+    seq = [frozenset(bars.get(b, ())) for b in range(total_bars_int)]
+
+    def bar_similar(a: frozenset, b: frozenset) -> bool:
+        if not a or not b:
+            return False
+        if a == b:
+            return True
+        inter = len(a & b)
+        union = len(a | b)
+        return union > 0 and (inter / union) >= 0.85
+
+    claimed = [False] * total_bars_int
+    repeat_blocks: List[Dict] = []
+    folded_bars: Set[int] = set()
+
+    # Scan from longest plausible repeat length down to 4 bars
+    max_L = min(total_bars_int // 2, 128)
+    for L in range(max_L, 3, -1):
+        i = 0
+        while i <= total_bars_int - 2 * L:
+            if any(claimed[i : i + 2 * L]):
+                i += 1
+                continue
+            # Allow 1 ending bar mismatch for L < 16, up to 2 for L >= 16
+            allowed_diff = 1 if L < 16 else 2
+            matches = 0
+            non_empty = 0
+            for k in range(L):
+                if seq[i + k]:
+                    non_empty += 1
+                if bar_similar(seq[i + k], seq[i + L + k]):
+                    matches += 1
+            if non_empty >= max(4, L - 1) and matches >= L - allowed_diff:
+                # Confirm first bar matches (prevents shifted false positives)
+                if bar_similar(seq[i], seq[i + L]):
+                    for k in range(2 * L):
+                        claimed[i + k] = True
+                    for k in range(L):
+                        folded_bars.add(i + L + k)
+                    repeat_blocks.append(
+                        {
+                            "first_pass_bars": [i + 1, i + L],
+                            "second_pass_bars": [i + L + 1, i + 2 * L],
+                            "length_bars": L,
+                            "matched_bars": matches,
+                        }
+                    )
+                    i += 2 * L
+                    continue
+            i += 1
+
+    repeat_blocks.sort(key=lambda r: r["first_pass_bars"][0])
+    return repeat_blocks, folded_bars
+
+
+def map_bar_to_notated(bar_0idx: float, folded_bars: Set[int]) -> float:
+    """Map a continuous 0-indexed performed bar position to its notated (unrepeated) bar position."""
+    if not folded_bars:
+        return bar_0idx
+    b_int = int(math.floor(bar_0idx + 1e-6))
+    frac = bar_0idx - b_int
+    prior_folded = sum(1 for fb in folded_bars if fb < b_int)
+    return max(0.0, (b_int - prior_folded) + frac)
+
+
 def extract_voices(notes: List[NoteEvent], ticks_per_beat: int) -> List[Tuple[str, List[NoteEvent]]]:
-    """
-    Separate MIDI notes into clean monophonic voice streams for melodic motif search.
-    Returns list of (voice_label, sorted_notes).
-    """
     by_tc: Dict[Tuple[int, int], List[NoteEvent]] = defaultdict(list)
     for n in notes:
-        if n.channel == 9:  # skip percussion channel if any
+        if n.channel == 9:
             continue
         by_tc[(n.track_idx, n.channel)].append(n)
 
@@ -67,7 +145,6 @@ def extract_voices(notes: List[NoteEvent], ticks_per_beat: int) -> List[Tuple[st
         if not stream:
             continue
 
-        # Group into onset clusters
         clusters: List[List[NoteEvent]] = []
         cur_cluster = [stream[0]]
         for n in stream[1:]:
@@ -83,12 +160,10 @@ def extract_voices(notes: List[NoteEvent], ticks_per_beat: int) -> List[Tuple[st
             voices.append((f"T{t_idx}C{ch}", stream))
             continue
 
-        # Polyphonic track: greedy pitch-proximity voice splitting
         active: List[List[NoteEvent]] = []
         for cluster in clusters:
             cluster_sorted = sorted(cluster, key=lambda n: n.pitch)
             used_voices = set()
-            # Match each note in cluster to closest available voice
             for n in cluster_sorted:
                 best_v = None
                 best_cost = 1e9
@@ -96,7 +171,6 @@ def extract_voices(notes: List[NoteEvent], ticks_per_beat: int) -> List[Tuple[st
                     if vi in used_voices:
                         continue
                     last = vnotes[-1]
-                    # Prefer voices whose previous note ended before (or barely overlaps) this note
                     if last.end_tick <= n.start_tick + overlap_tol:
                         cost = abs(n.pitch - last.pitch)
                         if cost < best_cost:
@@ -113,8 +187,6 @@ def extract_voices(notes: List[NoteEvent], ticks_per_beat: int) -> List[Tuple[st
             if len(vnotes) >= 4:
                 voices.append((f"T{t_idx}C{ch}_v{vi}", vnotes))
 
-        # Also extract skyline (highest note per onset) & bassline (lowest note per onset)
-        # in case keyboard voices cross or merge into chords
         skyline = [max(c, key=lambda n: n.pitch) for c in clusters]
         bassline = [min(c, key=lambda n: n.pitch) for c in clusters]
         if len(skyline) >= 4:
@@ -125,13 +197,7 @@ def extract_voices(notes: List[NoteEvent], ticks_per_beat: int) -> List[Tuple[st
     return voices
 
 
-def extract_downbeat_stream(
-    voice_notes: List[NoteEvent], song: MidiSong, bar_cache
-) -> List[NoteEvent]:
-    """
-    Extract one salient note per measure (the first/downbeat note in each bar)
-    to detect long-range structural B-A-C-H crosses spanning multiple measures.
-    """
+def extract_downbeat_stream(voice_notes: List[NoteEvent], song: MidiSong, bar_cache) -> List[NoteEvent]:
     by_bar: Dict[int, NoteEvent] = {}
     for n in voice_notes:
         b = int(math.floor(song.tick_to_bar(n.start_tick, bar_cache) + 1e-6))
@@ -144,15 +210,9 @@ def analyze_cross_geometry(
     notes4: Tuple[NoteEvent, NoteEvent, NoteEvent, NoteEvent],
     ticks_per_beat: int,
 ) -> Dict:
-    """
-    Analyze 2D pitch-time geometry of a 4-note motif (P1, P2, P3, P4).
-    Crossbar segment: P1 -> P4 (B -> H)
-    Shaft segment:    P2 -> P3 (A -> C)
-    """
     p1, p2, p3, p4 = [n.pitch for n in notes4]
     t1, t2, t3, t4 = [n.start_tick / ticks_per_beat for n in notes4]
 
-    # Segment intersection: P1 + u*(P4-P1) = P2 + v*(P3-P2)
     dx1 = t4 - t1
     dy1 = float(p4 - p1)
     dx2 = t3 - t2
@@ -177,7 +237,6 @@ def analyze_cross_geometry(
             t_cross = t1 + u_val * dx1
             p_cross = p1 + u_val * dy1
 
-    # Normalized orthogonality angle (scale time by avg inter-onset step = (t4-t1)/3)
     dt_step = max(1e-6, (t4 - t1) / 3.0)
     vx1, vy1 = dx1 / dt_step, dy1
     vx2, vy2 = dx2 / dt_step, dy2
@@ -189,9 +248,6 @@ def analyze_cross_geometry(
     else:
         angle_deg = 0.0
 
-    # A true cruciform cross requires alternating zigzag contour (down-up-down or up-down-up)
-    # so the shaft (P2->P3) genuinely crosses the crossbar (P1->P4) transversely,
-    # rather than a nearly parallel descending/ascending leap with a grazing intersection.
     intervals = (p2 - p1, p3 - p2, p4 - p3)
     is_zigzag_bach = (intervals[0] < 0 and intervals[1] > 0 and intervals[2] < 0)
     is_zigzag_inv = (intervals[0] > 0 and intervals[1] < 0 and intervals[2] > 0)
@@ -233,10 +289,6 @@ def check_contrary_voice_crossing(
     notes4: Tuple[NoteEvent, NoteEvent, NoteEvent, NoteEvent],
     all_notes: List[NoteEvent],
 ) -> bool:
-    """
-    Check if another track/voice moves across the pitch span of this motif
-    during [start_tick, end_tick] (contrapuntal chiasmus / voice-crossing).
-    """
     t_start = notes4[0].start_tick
     t_end = notes4[3].end_tick
     p_low = min(n.pitch for n in notes4)
@@ -318,17 +370,12 @@ def find_motifs_in_stream(
     ticks_per_beat: int,
     collapse_unisons: bool = True,
 ) -> List[Tuple[NoteEvent, NoteEvent, NoteEvent, NoteEvent]]:
-    """
-    Scan a monophonic note stream for consecutive 4-note occurrences of target_pcs.
-    Optionally collapses immediate unison repetitions (same pitch).
-    """
     if len(stream) < 4:
         return []
 
     filtered = []
     for n in stream:
         if collapse_unisons and filtered and filtered[-1].pitch == n.pitch:
-            # Keep the first onset of repeated pitch
             continue
         filtered.append(n)
 
@@ -345,7 +392,6 @@ def find_motifs_in_stream(
             and n2.pitch % 12 == target_pcs[2]
             and n3.pitch % 12 == target_pcs[3]
         ):
-            # Ensure notes are strictly ordered in time and not separated by huge rests
             if not (n0.start_tick < n1.start_tick < n2.start_tick < n3.start_tick):
                 continue
             gaps = [
@@ -360,11 +406,15 @@ def find_motifs_in_stream(
 
 
 def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
-    """
-    Detect pairs of cross-shaped B-A-C-H motifs in the same composition where
-    one forms a LARGER cross over/around another forming a SMALLER cross.
-    """
-    crosses = [m for m in motifs if m["motif_type"] == "BACH" and m["geometry"]["is_cross"]]
+    # Only consider unique (non-repeated-pass) literal B-A-C-H crosses
+    crosses = [
+        m
+        for m in motifs
+        if m["motif_type"] == "BACH"
+        and m["geometry"]["is_cross"]
+        and not m.get("in_repeated_pass", False)
+        and m.get("enharmonic_verified", True) is not False
+    ]
     if len(crosses) < 2:
         return []
 
@@ -378,7 +428,6 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
             large = crosses[i]
             small = crosses[j]
 
-            # Size criterion: large must be meaningfully bigger in time OR pitch (and area)
             l_dt = large["geometry"]["time_span_beats"]
             s_dt = small["geometry"]["time_span_beats"]
             l_dp = large["geometry"]["pitch_span_semitones"]
@@ -392,7 +441,6 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
             if not (bigger_area and (bigger_time or bigger_pitch)):
                 continue
 
-            # Exclude identical start+end note sets
             key = (large["signature_key"], small["signature_key"])
             if key in seen_pairs:
                 continue
@@ -400,20 +448,17 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
             l_start, l_end = large["start_tick"], large["end_tick"]
             s_start, s_end = small["start_tick"], small["end_tick"]
 
-            # Classify temporal relationship
             if l_start <= s_start and s_end <= l_end:
                 relation = "strictly_nested"
             elif l_start <= s_end and s_start <= l_end:
                 relation = "overlapping"
             else:
-                # Check if centers are within 4 bars
-                bar_dist = abs(large["center_bar"] - small["center_bar"])
+                bar_dist = abs(large["notated_center_bar"] - small["notated_center_bar"])
                 if bar_dist <= 4.0:
                     relation = "nearby_paired"
                 else:
                     continue
 
-            # Check pitch enclosure / superposition ("larger cross over smaller cross")
             l_pmin, l_pmax = min(large["geometry"]["pitches"]), max(large["geometry"]["pitches"])
             s_pmin, s_pmax = min(small["geometry"]["pitches"]), max(small["geometry"]["pitches"])
             pitch_encloses = (l_pmin <= s_pmin and l_pmax >= s_pmax)
@@ -422,21 +467,23 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
 
             seen_pairs.add(key)
 
-            # Combined phi proximity (best of large or small)
-            best_bar_phi = min(
+            best_notated_phi = min(
+                large["phi"]["notated_bars"]["min_phi_dist"],
+                small["phi"]["notated_bars"]["min_phi_dist"],
+            )
+            best_performed_phi = min(
                 large["phi"]["bars"]["min_phi_dist"],
                 small["phi"]["bars"]["min_phi_dist"],
             )
-            any_on_phi = (
-                large["phi"]["bars"]["tier"] == "exact_on_phi"
-                or small["phi"]["bars"]["tier"] == "exact_on_phi"
-                or large["phi"]["ticks"]["tier"] == "exact_on_phi"
-                or small["phi"]["ticks"]["tier"] == "exact_on_phi"
+            any_on_notated_phi = (
+                large["phi"]["notated_bars"]["tier"] == "exact_on_phi"
+                or small["phi"]["notated_bars"]["tier"] == "exact_on_phi"
             )
 
             double_crosses.append(
                 {
                     "file": song_info["rel_path"],
+                    "source_format": song_info["source_format"],
                     "bwv": song_info["bwv"],
                     "title": song_info["title"],
                     "relation": relation,
@@ -444,6 +491,9 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
                     "small_mode": small["detection_mode"],
                     "large_voice": large["voice"],
                     "small_voice": small["voice"],
+                    "large_notated_bars": f"{large['notated_start_bar']:.2f}-{large['notated_end_bar']:.2f}",
+                    "small_notated_bars": f"{small['notated_start_bar']:.2f}-{small['notated_end_bar']:.2f}",
+                    "notated_total_bars": song_info["notated_total_bars"],
                     "large_bars": f"{large['start_bar']:.2f}-{large['end_bar']:.2f}",
                     "small_bars": f"{small['start_bar']:.2f}-{small['end_bar']:.2f}",
                     "total_bars": song_info["total_bars"],
@@ -455,21 +505,23 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
                     "pitch_encloses": pitch_encloses,
                     "pitch_overlaps": pitch_overlaps,
                     "large_above_small": large_above_small,
+                    "large_notated_ratio": large["phi"]["notated_bars"]["center_ratio"],
+                    "small_notated_ratio": small["phi"]["notated_bars"]["center_ratio"],
                     "large_bar_ratio": large["phi"]["bars"]["center_ratio"],
                     "small_bar_ratio": small["phi"]["bars"]["center_ratio"],
-                    "best_bar_phi_dist": round(best_bar_phi, 5),
-                    "on_golden_ratio": any_on_phi,
+                    "best_notated_phi_dist": round(best_notated_phi, 5),
+                    "best_bar_phi_dist": round(best_performed_phi, 5),
+                    "on_golden_ratio": any_on_notated_phi,
                 }
             )
 
-    # Sort best first: strictly_nested > overlapping > nearby_paired, direct_melodic preferred
     rel_rank = {"strictly_nested": 0, "overlapping": 1, "nearby_paired": 2}
     mode_rank = lambda m: 0 if m == "direct_melodic" else 1
     double_crosses.sort(
         key=lambda d: (
             rel_rank[d["relation"]],
             mode_rank(d["large_mode"]) + mode_rank(d["small_mode"]),
-            d["best_bar_phi_dist"],
+            d["best_notated_phi_dist"],
             -d["area_ratio_L_over_S"],
         )
     )
@@ -477,35 +529,38 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
 
 
 def infer_metadata(rel_path: str, song: MidiSong) -> Tuple[str, str]:
-    """Infer BWV number and readable title from path and track names."""
+    if isinstance(song, KernSong):
+        bwv = song.bwv_meta
+        title = song.title_meta or Path(rel_path).stem
+        if not bwv:
+            m = re.search(r"bwv[_\-\s]?(\d{1,4}[a-z]?)", rel_path, re.I)
+            if m:
+                bwv = f"BWV {m.group(1).lstrip('0') or '0'}"
+            elif "art-of-the-fugue" in rel_path:
+                bwv = "BWV 1080"
+            elif "musical-offering" in rel_path:
+                bwv = "BWV 1079"
+        return bwv, title
+
     p = rel_path.replace("\\", "/")
     bwv_match = re.search(r"bwv[_\-\s]?(\d{1,4}[a-z]?)", p, re.I)
     if not bwv_match:
-        # Check track names
         for tn in song.track_names:
             m = re.search(r"bwv[_\-\s]?(\d{1,4}[a-z]?)", tn, re.I)
             if m:
                 bwv_match = m
                 break
     if not bwv_match:
-        # Check filename patterns like 0846, 1080, 988, etc.
         fname = Path(p).stem
         m = re.search(r"(?:^|[^0-9])(10\d{2}|0?[1-9]\d{2})(?:[^0-9]|$)", fname)
         if m:
             num = int(m.group(1))
-            if 1 <= num <= 1128:
-                bwv = f"BWV {num}"
-            else:
-                bwv = ""
+            bwv = f"BWV {num}" if 1 <= num <= 1128 else ""
         else:
             bwv = ""
     else:
         bwv = f"BWV {bwv_match.group(1).lstrip('0') or '0'}"
 
-    # Build readable title
-    parts = Path(p).parts
-    # e.g. data/midi/bachcentral/aof/contrap14.mid -> bachcentral / aof / contrap14
-    short = "/".join(parts[-3:]) if len(parts) >= 3 else p
     title = Path(p).stem
     for tn in song.track_names:
         clean = tn.strip()
@@ -515,8 +570,8 @@ def infer_metadata(rel_path: str, song: MidiSong) -> Tuple[str, str]:
     return bwv, title
 
 
-def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
-    song = parse_midi(path)
+def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dict]:
+    song = parse_kern(path) if source_format == "kern_score" else parse_midi(path)
     if len(song.notes) < 4:
         return None
 
@@ -535,22 +590,26 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
     piece_end_bar = song.tick_to_bar(piece_end_tick, bar_cache)
     total_bars = max(0.25, piece_end_bar - piece_start_bar)
 
+    # Repeat detection for MIDI; **kern scores are already notated (unrepeated)
+    if source_format == "midi":
+        repeat_blocks, folded_bars = detect_midi_repeats(
+            song, bar_cache, piece_start_bar, int(math.ceil(total_bars))
+        )
+        notated_total_bars = max(0.25, total_bars - len(folded_bars))
+    else:
+        repeat_blocks, folded_bars = [], set()
+        notated_total_bars = float(song.notated_bar_count) if isinstance(song, KernSong) and song.notated_bar_count > 0 else total_bars
+
     piece_start_sec = song.tick_to_seconds(piece_start_tick, tempo_cache)
     piece_end_sec = song.tick_to_seconds(piece_end_tick, tempo_cache)
     total_seconds = max(0.01, piece_end_sec - piece_start_sec)
-
     total_notes = len(all_notes_sorted)
-
-    # Precompute note start ticks for binary search of note-count ordinal index
     note_start_ticks = [n.start_tick for n in all_notes_sorted]
-
-    import bisect
 
     def tick_to_note_idx(t: int) -> int:
         return bisect.bisect_left(note_start_ticks, t)
 
     voices = extract_voices(song.notes, song.ticks_per_beat)
-
     motifs: List[Dict] = []
     seen_motif_keys = set()
 
@@ -570,9 +629,19 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
         seen_motif_keys.add(sig_key)
 
         geom = analyze_cross_geometry(notes4, song.ticks_per_beat)
-        # For structural/salient modes, only keep genuine crosses (avoids noise)
         if detection_mode != "direct_melodic" and not geom["is_cross"]:
             return
+
+        # Enharmonic verification for **kern scores
+        enharmonic_verified = None
+        spelled_notes = None
+        if isinstance(song, KernSong):
+            spelled = [song.spellings.get((n.track_idx, n.start_tick, n.pitch), "?") for n in notes4]
+            spelled_notes = spelled
+            if motif_type == "BACH":
+                enharmonic_verified = (spelled == ["Bb", "A", "C", "B"])
+            elif motif_type == "HCAB_retrograde":
+                enharmonic_verified = (spelled == ["B", "C", "A", "Bb"])
 
         s_tick = notes4[0].start_tick
         e_tick = notes4[3].end_tick
@@ -582,6 +651,13 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
         e_bar = song.tick_to_bar(e_tick, bar_cache) - piece_start_bar
         c_bar = song.tick_to_bar(c_tick, bar_cache) - piece_start_bar
 
+        c_bar_int = int(math.floor(c_bar + 1e-6))
+        in_repeated_pass = c_bar_int in folded_bars
+
+        ns_bar = map_bar_to_notated(s_bar, folded_bars)
+        nc_bar = map_bar_to_notated(c_bar, folded_bars)
+        ne_bar = map_bar_to_notated(e_bar, folded_bars)
+
         s_sec = song.tick_to_seconds(s_tick, tempo_cache) - piece_start_sec
         e_sec = song.tick_to_seconds(e_tick, tempo_cache) - piece_start_sec
         c_sec = song.tick_to_seconds(c_tick, tempo_cache) - piece_start_sec
@@ -590,6 +666,7 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
         e_nidx = tick_to_note_idx(e_tick)
         c_nidx = tick_to_note_idx(c_tick)
 
+        phi_notated = compute_phi_metrics(ns_bar, nc_bar, ne_bar, notated_total_bars)
         phi_bars = compute_phi_metrics(s_bar, c_bar, e_bar, total_bars)
         phi_ticks = compute_phi_metrics(
             s_tick - piece_start_tick, c_tick - piece_start_tick, e_tick - piece_start_tick, total_ticks
@@ -599,22 +676,35 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
 
         voice_crossing = check_contrary_voice_crossing(notes4, all_notes_sorted)
 
+        # Readable voice label for **kern
+        readable_voice = voice_label
+        if isinstance(song, KernSong) and notes4[0].track_idx < len(song.track_names):
+            readable_voice = f"{song.track_names[notes4[0].track_idx]} ({voice_label})"
+
         motifs.append(
             {
                 "signature_key": f"{motif_type}:{detection_mode}:{s_tick}:{e_tick}:{geom['pitches']}",
                 "motif_type": motif_type,
                 "detection_mode": detection_mode,
                 "voice": voice_label,
+                "voice_display": readable_voice,
+                "enharmonic_verified": enharmonic_verified,
+                "spelled_notes": spelled_notes,
+                "in_repeated_pass": in_repeated_pass,
                 "start_tick": s_tick,
                 "end_tick": e_tick,
-                "start_bar": round(s_bar + 1.0, 2),  # 1-indexed human bar number
+                "start_bar": round(s_bar + 1.0, 2),
                 "center_bar": round(c_bar + 1.0, 2),
                 "end_bar": round(e_bar + 1.0, 2),
+                "notated_start_bar": round(ns_bar + 1.0, 2),
+                "notated_center_bar": round(nc_bar + 1.0, 2),
+                "notated_end_bar": round(ne_bar + 1.0, 2),
                 "start_sec": round(s_sec, 2),
                 "end_sec": round(e_sec, 2),
                 "geometry": geom,
                 "contrapuntal_voice_crossing": voice_crossing,
                 "phi": {
+                    "notated_bars": phi_notated,
                     "bars": phi_bars,
                     "ticks": phi_ticks,
                     "seconds": phi_secs,
@@ -624,25 +714,20 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
         )
 
     for v_label, v_notes in voices:
-        # 1. Direct melodic B-A-C-H (max gap 8 beats between consecutive motif notes)
         for hit in find_motifs_in_stream(v_notes, BACH_PCS, max_gap_beats=8.0, ticks_per_beat=song.ticks_per_beat):
             record_hit(hit, v_label, "BACH", "direct_melodic")
 
-        # 2. Direct melodic retrograde H-C-A-B
         for hit in find_motifs_in_stream(v_notes, HCAB_PCS, max_gap_beats=8.0, ticks_per_beat=song.ticks_per_beat):
             record_hit(hit, v_label, "HCAB_retrograde", "direct_melodic")
 
-        # 3. Salient / long-note B-A-C-H (notes lasting >= 0.75 beats, ignoring brief ornaments/passing notes)
         long_notes = [n for n in v_notes if n.duration_ticks >= int(0.75 * song.ticks_per_beat)]
         if len(long_notes) >= 4:
             for hit in find_motifs_in_stream(
                 long_notes, BACH_PCS, max_gap_beats=12.0, ticks_per_beat=song.ticks_per_beat, collapse_unisons=True
             ):
-                # Only record as salient_long_note if not already caught identically as direct_melodic
                 if ("BACH", "direct_melodic", tuple((n.start_tick, n.pitch) for n in hit)) not in seen_motif_keys:
                     record_hit(hit, v_label, "BACH", "salient_long_note")
 
-        # 4. Structural downbeat macro-B-A-C-H (one salient note per bar, spanning multiple bars)
         db_stream = extract_downbeat_stream(v_notes, song, bar_cache)
         if len(db_stream) >= 4:
             for hit in find_motifs_in_stream(
@@ -655,10 +740,15 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
 
     song_info = {
         "rel_path": rel_path,
+        "source_format": source_format,
         "bwv": bwv,
         "title": title,
         "total_notes": total_notes,
         "total_bars": round(total_bars, 2),
+        "notated_total_bars": round(notated_total_bars, 2),
+        "repeats_detected": len(repeat_blocks),
+        "repeat_blocks": repeat_blocks,
+        "folded_repeat_bar_count": len(folded_bars),
         "total_seconds": round(total_seconds, 2),
         "num_voices_extracted": len(voices),
         "time_signatures": song.time_sigs[:5],
@@ -673,41 +763,63 @@ def analyze_song(path: Path, base_dir: Path) -> Optional[Dict]:
 def main():
     base_dir = Path(__file__).resolve().parent.parent
     midi_dir = base_dir / "data" / "midi"
+    kern_dir = base_dir / "data" / "kern"
     results_dir = base_dir / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    all_files = sorted(
+    # 1. Deduplicate MIDI files
+    all_midis = sorted(
         p for p in midi_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".mid", ".midi")
     )
-
-    # Deduplicate byte-identical MIDI files
-    unique_files = []
+    unique_midis = []
     seen_hashes = {}
     dup_count = 0
-    for f in all_files:
+    for f in all_midis:
         h = hashlib.md5(f.read_bytes()).hexdigest()
         if h in seen_hashes:
             dup_count += 1
         else:
             seen_hashes[h] = str(f.relative_to(base_dir))
-            unique_files.append(f)
+            unique_midis.append(f)
 
-    print(f"Found {len(all_files)} MIDI files ({len(unique_files)} unique, {dup_count} byte-identical duplicates skipped).")
+    # 2. Collect Humdrum **kern score files
+    all_kerns = sorted(p for p in kern_dir.rglob("*.krn") if p.is_file()) if kern_dir.exists() else []
+
+    print(
+        f"Corpus: {len(unique_midis)} unique MIDI works ({dup_count} duplicates skipped) "
+        f"+ {len(all_kerns)} Humdrum **kern score files = {len(unique_midis) + len(all_kerns)} total works."
+    )
 
     all_songs = []
     errors = []
-    for idx, f in enumerate(unique_files, 1):
+
+    for idx, f in enumerate(unique_midis, 1):
         try:
-            res = analyze_song(f, base_dir)
+            res = analyze_song(f, base_dir, "midi")
             if res is not None:
                 all_songs.append(res)
         except Exception as e:
             errors.append((str(f), str(e)))
-        if idx % 200 == 0 or idx == len(unique_files):
-            print(f"  Analyzed {idx}/{len(unique_files)} works...")
+        if idx % 250 == 0 or idx == len(unique_midis):
+            print(f"  Analyzed {idx}/{len(unique_midis)} MIDI works...")
 
-    # Aggregate statistics
-    direct_bach = []
+    for idx, f in enumerate(all_kerns, 1):
+        try:
+            res = analyze_song(f, base_dir, "kern_score")
+            if res is not None:
+                all_songs.append(res)
+        except Exception as e:
+            errors.append((str(f), str(e)))
+        if idx % 200 == 0 or idx == len(all_kerns):
+            print(f"  Analyzed {idx}/{len(all_kerns)} **kern score works...")
+
+    # Aggregate statistics (separating unique notated occurrences from folded repeat duplicates)
+    midi_with_repeats = sum(1 for s in all_songs if s["source_format"] == "midi" and s["repeats_detected"] > 0)
+    total_folded_bars = sum(s["folded_repeat_bar_count"] for s in all_songs)
+
+    direct_bach_unique = []
+    direct_bach_repeat_dups = 0
+    kern_enharmonic_false_pos = 0
     salient_bach = []
     structural_bach = []
     hcab_hits = []
@@ -715,72 +827,80 @@ def main():
 
     songs_with_direct_bach = 0
     songs_with_bach_cross = 0
-    songs_with_bach_cross_on_phi = 0
+    songs_with_bach_cross_on_notated_phi = 0
     songs_with_double_cross = 0
 
     for s in all_songs:
-        s_direct = [m for m in s["motifs"] if m["motif_type"] == "BACH" and m["detection_mode"] == "direct_melodic"]
-        s_salient = [m for m in s["motifs"] if m["motif_type"] == "BACH" and m["detection_mode"] == "salient_long_note"]
-        s_struct = [m for m in s["motifs"] if m["motif_type"] == "BACH" and m["detection_mode"] == "structural_downbeat"]
-        s_hcab = [m for m in s["motifs"] if m["motif_type"] == "HCAB_retrograde"]
+        s_direct = []
+        for m in s["motifs"]:
+            if m["motif_type"] == "BACH" and m["detection_mode"] == "direct_melodic":
+                if m["in_repeated_pass"]:
+                    direct_bach_repeat_dups += 1
+                    continue
+                if m["enharmonic_verified"] is False:
+                    kern_enharmonic_false_pos += 1
+                    continue
+                s_direct.append(m)
+            elif m["motif_type"] == "BACH" and m["detection_mode"] == "salient_long_note":
+                if not m["in_repeated_pass"] and m["enharmonic_verified"] is not False:
+                    salient_bach.append((s, m))
+            elif m["motif_type"] == "BACH" and m["detection_mode"] == "structural_downbeat":
+                if not m["in_repeated_pass"] and m["enharmonic_verified"] is not False:
+                    structural_bach.append((s, m))
+            elif m["motif_type"] == "HCAB_retrograde":
+                if not m["in_repeated_pass"] and m["enharmonic_verified"] is not False:
+                    hcab_hits.append((s, m))
 
         if s_direct:
             songs_with_direct_bach += 1
         if any(m["geometry"]["is_cross"] for m in s_direct):
             songs_with_bach_cross += 1
         if any(
-            m["geometry"]["is_cross"]
-            and (
-                m["phi"]["bars"]["tier"] == "exact_on_phi"
-                or m["phi"]["ticks"]["tier"] == "exact_on_phi"
-                or m["phi"]["seconds"]["tier"] == "exact_on_phi"
-            )
+            m["geometry"]["is_cross"] and m["phi"]["notated_bars"]["tier"] == "exact_on_phi"
             for m in s_direct
         ):
-            songs_with_bach_cross_on_phi += 1
+            songs_with_bach_cross_on_notated_phi += 1
         if s["double_crosses"]:
             songs_with_double_cross += 1
 
         for m in s_direct:
-            direct_bach.append((s, m))
-        for m in s_salient:
-            salient_bach.append((s, m))
-        for m in s_struct:
-            structural_bach.append((s, m))
-        for m in s_hcab:
-            hcab_hits.append((s, m))
+            direct_bach_unique.append((s, m))
         all_double_crosses.extend(s["double_crosses"])
 
-    # Statistical check: Phi enrichment for direct melodic B-A-C-H crosses
-    # Under uniform distribution on [0, 1], fraction within +/-0.025 of 0.6180 or 0.3820 is 2 * 0.05 = 10.0%.
-    # Within +/-0.01 of either is 4.0%.
-    cross_direct = [(s, m) for s, m in direct_bach if m["geometry"]["is_cross"]]
+    cross_direct = [(s, m) for s, m in direct_bach_unique if m["geometry"]["is_cross"]]
     n_cd = len(cross_direct)
-    within_1pct_bar = sum(1 for _, m in cross_direct if m["phi"]["bars"]["min_phi_dist"] <= 0.01)
-    within_25pct_bar = sum(1 for _, m in cross_direct if m["phi"]["bars"]["min_phi_dist"] <= 0.025)
-    within_5pct_bar = sum(1 for _, m in cross_direct if m["phi"]["bars"]["min_phi_dist"] <= 0.05)
-    straddle_bar = sum(
-        1
-        for _, m in cross_direct
-        if m["phi"]["bars"]["straddles_phi_major"] or m["phi"]["bars"]["straddles_phi_minor"]
-    )
-    within_1pct_618 = sum(1 for _, m in cross_direct if m["phi"]["bars"]["dist_phi_major"] <= 0.01)
-    within_25pct_618 = sum(1 for _, m in cross_direct if m["phi"]["bars"]["dist_phi_major"] <= 0.025)
 
-    # Save full JSON (only include songs that have motifs to keep file compact, plus summary stats)
+    # Notated-score Phi stats
+    straddle_notated = sum(
+        1 for _, m in cross_direct
+        if m["phi"]["notated_bars"]["straddles_phi_major"] or m["phi"]["notated_bars"]["straddles_phi_minor"]
+    )
+    within_1pct_notated = sum(1 for _, m in cross_direct if m["phi"]["notated_bars"]["min_phi_dist"] <= 0.01)
+    within_25pct_notated = sum(1 for _, m in cross_direct if m["phi"]["notated_bars"]["min_phi_dist"] <= 0.025)
+    within_5pct_notated = sum(1 for _, m in cross_direct if m["phi"]["notated_bars"]["min_phi_dist"] <= 0.05)
+
+    # Performed-bar Phi stats
+    within_5pct_perf = sum(1 for _, m in cross_direct if m["phi"]["bars"]["min_phi_dist"] <= 0.05)
+
     summary = {
         "corpus": {
-            "total_midi_files_found": len(all_files),
-            "unique_works_analyzed": len(all_songs),
+            "total_midi_files_found": len(all_midis),
+            "unique_midi_works_analyzed": len(unique_midis),
+            "kern_score_works_analyzed": len(all_kerns),
+            "total_works_analyzed": len(all_songs),
             "duplicates_skipped": dup_count,
+            "midi_works_with_repeats_folded": midi_with_repeats,
+            "total_repeated_bars_folded": total_folded_bars,
+            "repeat_pass_motif_duplicates_removed": direct_bach_repeat_dups,
+            "kern_enharmonic_non_BACH_filtered": kern_enharmonic_false_pos,
             "parse_errors": len(errors),
         },
         "counts": {
             "works_with_direct_BACH": songs_with_direct_bach,
             "works_with_direct_BACH_cross": songs_with_bach_cross,
-            "works_with_direct_BACH_cross_exact_on_phi": songs_with_bach_cross_on_phi,
+            "works_with_direct_BACH_cross_exact_on_notated_phi": songs_with_bach_cross_on_notated_phi,
             "works_with_double_cross": songs_with_double_cross,
-            "total_direct_BACH_occurrences": len(direct_bach),
+            "total_direct_BACH_occurrences": len(direct_bach_unique),
             "total_direct_BACH_crosses": n_cd,
             "total_salient_long_note_BACH_crosses": len(salient_bach),
             "total_structural_downbeat_BACH_crosses": len(structural_bach),
@@ -789,15 +909,14 @@ def main():
         },
         "phi_statistics_direct_BACH_crosses": {
             "n": n_cd,
-            "straddles_phi_618_or_382_bars": straddle_bar,
-            "within_1pct_of_phi_bars": within_1pct_bar,
+            "straddles_phi_notated_bars": straddle_notated,
+            "within_1pct_notated_bars": within_1pct_notated,
             "within_1pct_expected_uniform": round(0.04 * n_cd, 2),
-            "within_2.5pct_of_phi_bars": within_25pct_bar,
+            "within_2.5pct_notated_bars": within_25pct_notated,
             "within_2.5pct_expected_uniform": round(0.10 * n_cd, 2),
-            "within_5pct_of_phi_bars": within_5pct_bar,
+            "within_5pct_notated_bars": within_5pct_notated,
             "within_5pct_expected_uniform": round(0.20 * n_cd, 2),
-            "within_1pct_of_618_only_bars": within_1pct_618,
-            "within_2.5pct_of_618_only_bars": within_25pct_618,
+            "within_5pct_performed_bars": within_5pct_perf,
         },
     }
 
@@ -812,46 +931,48 @@ def main():
     with csv_path.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow([
-            "file", "bwv", "title", "motif_type", "detection_mode", "voice",
-            "notes", "intervals", "is_cross", "contour_type", "cross_angle_deg",
-            "cross_u", "cross_v", "time_span_beats", "pitch_span_semitones",
-            "voice_crossing", "start_bar", "center_bar", "end_bar", "total_bars",
-            "bar_center_ratio", "bar_phi_dist", "bar_nearest_phi", "bar_phi_tier",
-            "straddles_phi_618", "straddles_phi_382",
-            "tick_center_ratio", "tick_phi_dist",
+            "file", "source_format", "bwv", "title", "motif_type", "detection_mode", "voice",
+            "notes", "spelled_notes", "enharmonic_verified", "in_repeated_pass",
+            "intervals", "is_cross", "contour_type", "cross_angle_deg",
+            "cross_u", "cross_v", "time_span_beats", "pitch_span_semitones", "voice_crossing",
+            "notated_start_bar", "notated_center_bar", "notated_end_bar", "notated_total_bars",
+            "notated_bar_ratio", "notated_phi_dist", "notated_nearest_phi", "notated_phi_tier",
+            "performed_start_bar", "performed_end_bar", "performed_total_bars",
+            "performed_bar_ratio", "performed_phi_dist",
             "sec_center_ratio", "sec_phi_dist",
             "note_center_ratio", "note_phi_dist",
         ])
         for s in all_songs:
             for m in s["motifs"]:
                 g = m["geometry"]
+                pn_b = m["phi"]["notated_bars"]
                 pb = m["phi"]["bars"]
-                pt = m["phi"]["ticks"]
                 ps = m["phi"]["seconds"]
-                pn = m["phi"]["notes"]
+                pno = m["phi"]["notes"]
                 w.writerow([
-                    s["rel_path"], s["bwv"], s["title"], m["motif_type"], m["detection_mode"], m["voice"],
-                    "-".join(g["note_names"]), str(g["intervals"]), g["is_cross"], g["contour_type"], g["cross_angle_deg"],
-                    g["cross_u"], g["cross_v"], g["time_span_beats"], g["pitch_span_semitones"],
-                    m["contrapuntal_voice_crossing"], m["start_bar"], m["center_bar"], m["end_bar"], s["total_bars"],
-                    pb["center_ratio"], pb["min_phi_dist"], pb["nearest_phi"], pb["tier"],
-                    pb["straddles_phi_major"], pb["straddles_phi_minor"],
-                    pt["center_ratio"], pt["min_phi_dist"],
+                    s["rel_path"], s["source_format"], s["bwv"], s["title"], m["motif_type"], m["detection_mode"], m["voice_display"],
+                    "-".join(g["note_names"]), "-".join(m["spelled_notes"]) if m["spelled_notes"] else "",
+                    m["enharmonic_verified"], m["in_repeated_pass"],
+                    str(g["intervals"]), g["is_cross"], g["contour_type"], g["cross_angle_deg"],
+                    g["cross_u"], g["cross_v"], g["time_span_beats"], g["pitch_span_semitones"], m["contrapuntal_voice_crossing"],
+                    m["notated_start_bar"], m["notated_center_bar"], m["notated_end_bar"], s["notated_total_bars"],
+                    pn_b["center_ratio"], pn_b["min_phi_dist"], pn_b["nearest_phi"], pn_b["tier"],
+                    m["start_bar"], m["end_bar"], s["total_bars"],
+                    pb["center_ratio"], pb["min_phi_dist"],
                     ps["center_ratio"], ps["min_phi_dist"],
-                    pn["center_ratio"], pn["min_phi_dist"],
+                    pno["center_ratio"], pno["min_phi_dist"],
                 ])
 
     # Write double crosses CSV
     dc_csv = results_dir / "bach_phi_double_crosses.csv"
     if all_double_crosses:
-        # Sort globally
         rel_rank = {"strictly_nested": 0, "overlapping": 1, "nearby_paired": 2}
         mode_rank = lambda m: 0 if m == "direct_melodic" else 1
         all_double_crosses.sort(
             key=lambda d: (
                 rel_rank[d["relation"]],
                 mode_rank(d["large_mode"]) + mode_rank(d["small_mode"]),
-                d["best_bar_phi_dist"],
+                d["best_notated_phi_dist"],
                 -d["area_ratio_L_over_S"],
             )
         )
@@ -860,74 +981,53 @@ def main():
             w.writeheader()
             w.writerows(all_double_crosses)
 
-    # Print concise report
+    # Human-readable summary
     lines = []
-    lines.append("=" * 78)
-    lines.append("J.S. BACH MIDI CORPUS — B-A-C-H MOTIF, CROSS & GOLDEN RATIO ANALYSIS")
-    lines.append("=" * 78)
-    lines.append(f"Unique works analyzed:                {len(all_songs)} (from {len(all_files)} MIDI files)")
-    lines.append(f"Works with direct melodic B-A-C-H:    {songs_with_direct_bach}")
-    lines.append(f"Works with cruciform B-A-C-H cross:   {songs_with_bach_cross}")
-    lines.append(f"Works with B-A-C-H cross ON Phi:      {songs_with_bach_cross_on_phi}")
-    lines.append(f"Works with Double Cross (Big/Small):  {songs_with_double_cross}")
-    lines.append(f"Total direct B-A-C-H occurrences:     {len(direct_bach)} ({n_cd} crosses)")
-    lines.append(f"Total salient long-note crosses:      {len(salient_bach)}")
-    lines.append(f"Total structural downbeat crosses:    {len(structural_bach)}")
-    lines.append(f"Total retrograde H-C-A-B occurrences: {len(hcab_hits)}")
-    lines.append(f"Total double-cross pairs found:       {len(all_double_crosses)}")
+    lines.append("=" * 84)
+    lines.append("J.S. BACH UNIFIED CORPUS (REPEAT-FOLDED MIDI + HUMDRUM **kern SCORES)")
+    lines.append("=" * 84)
+    lines.append(f"Total works analyzed:                    {len(all_songs)} ({len(unique_midis)} MIDI + {len(all_kerns)} **kern scores)")
+    lines.append(f"MIDI works with unrolled repeats folded: {midi_with_repeats} ({total_folded_bars:,} repeated bars folded)")
+    lines.append(f"Repeat-pass duplicate motifs removed:    {direct_bach_repeat_dups}")
+    lines.append(f"**kern enharmonic non-BACH filtered:     {kern_enharmonic_false_pos} (e.g. A#-A-C-B)")
+    lines.append(f"Works with unique direct B-A-C-H:        {songs_with_direct_bach} ({songs_with_bach_cross} with crosses)")
+    lines.append(f"Works with B-A-C-H cross ON notated Phi: {songs_with_bach_cross_on_notated_phi}")
+    lines.append(f"Works with Double Cross (Big/Small):     {songs_with_double_cross} ({len(all_double_crosses)} unique pairs)")
+    lines.append(f"Total unique direct B-A-C-H crosses:     {n_cd}")
+    lines.append(f"Total salient long-note crosses:         {len(salient_bach)}")
+    lines.append(f"Total structural downbeat crosses:       {len(structural_bach)}")
     lines.append("")
-    lines.append("--- GOLDEN RATIO STATISTICAL CHECK (Direct Melodic B-A-C-H Crosses) ---")
+    lines.append("--- GOLDEN RATIO STATISTICAL CHECK (Notated / Repeat-Folded Bars) ---")
     if n_cd > 0:
-        lines.append(
-            f"  Straddles 0.618 or 0.382 (bars):  {straddle_bar}/{n_cd} ({100*straddle_bar/n_cd:.1f}%)"
-        )
-        lines.append(
-            f"  Within +-1.0% of Phi (bars):      {within_1pct_bar}/{n_cd} ({100*within_1pct_bar/n_cd:.1f}%)  [uniform expected: 4.0% = {0.04*n_cd:.1f}]"
-        )
-        lines.append(
-            f"  Within +-2.5% of Phi (bars):      {within_25pct_bar}/{n_cd} ({100*within_25pct_bar/n_cd:.1f}%)  [uniform expected: 10.0% = {0.10*n_cd:.1f}]"
-        )
-        lines.append(
-            f"  Within +-5.0% of Phi (bars):      {within_5pct_bar}/{n_cd} ({100*within_5pct_bar/n_cd:.1f}%)  [uniform expected: 20.0% = {0.20*n_cd:.1f}]"
-        )
+        lines.append(f"  Straddles 0.618 or 0.382 (notated):    {straddle_notated}/{n_cd} ({100*straddle_notated/n_cd:.1f}%)")
+        lines.append(f"  Within +-1.0% of Phi (notated):        {within_1pct_notated}/{n_cd} ({100*within_1pct_notated/n_cd:.1f}%)  [uniform: 4.0% = {0.04*n_cd:.1f}]")
+        lines.append(f"  Within +-2.5% of Phi (notated):        {within_25pct_notated}/{n_cd} ({100*within_25pct_notated/n_cd:.1f}%)  [uniform: 10.0% = {0.10*n_cd:.1f}]")
+        lines.append(f"  Within +-5.0% of Phi (notated):        {within_5pct_notated}/{n_cd} ({100*within_5pct_notated/n_cd:.1f}%)  [uniform: 20.0% = {0.20*n_cd:.1f}]")
+        lines.append(f"  (For comparison, performed bars +-5%:  {within_5pct_perf}/{n_cd} ({100*within_5pct_perf/n_cd:.1f}%))")
 
-    # Top works by count of direct B-A-C-H crosses
     lines.append("")
-    lines.append("--- TOP 20 WORKS BY DIRECT B-A-C-H CROSS COUNT ---")
-    by_work = Counter()
-    work_meta = {}
-    for s, m in cross_direct:
-        by_work[s["rel_path"]] += 1
-        work_meta[s["rel_path"]] = s
-    for rp, cnt in by_work.most_common(20):
-        s = work_meta[rp]
-        lines.append(f"  [{cnt:2d}x] {s['bwv']:10s} | {s['rel_path']} ({s['total_bars']} bars)")
-
-    # Top 25 closest B-A-C-H crosses to Golden Ratio (bars)
-    lines.append("")
-    lines.append("--- TOP 25 DIRECT B-A-C-H CROSSES NEAREST TO GOLDEN RATIO (BARS) ---")
-    sorted_phi = sorted(cross_direct, key=lambda x: x[1]["phi"]["bars"]["min_phi_dist"])
+    lines.append("--- TOP 25 DIRECT B-A-C-H CROSSES NEAREST TO GOLDEN RATIO (NOTATED BARS) ---")
+    sorted_phi = sorted(cross_direct, key=lambda x: x[1]["phi"]["notated_bars"]["min_phi_dist"])
     for s, m in sorted_phi[:25]:
-        pb = m["phi"]["bars"]
+        pn = m["phi"]["notated_bars"]
         g = m["geometry"]
-        strad = " [STRADDLES PHI]" if (pb["straddles_phi_major"] or pb["straddles_phi_minor"]) else ""
+        tag = "[SCORE]" if s["source_format"] == "kern_score" else ("[FOLD]" if s["repeats_detected"] else "[MIDI]")
+        strad = " [STRADDLES PHI]" if (pn["straddles_phi_major"] or pn["straddles_phi_minor"]) else ""
         lines.append(
-            f"  dist={pb['min_phi_dist']:.4f} ({pb['nearest_phi']}) | bar {m['center_bar']:.1f}/{s['total_bars']:.1f} "
-            f"({pb['center_ratio']:.4f}) | {'-'.join(g['note_names']):18s} ({g['contour_type']}, {g['cross_angle_deg']}°) "
-            f"| {s['bwv']} {s['rel_path']}{strad}"
+            f"  {tag:7s} dist={pn['min_phi_dist']:.4f} ({pn['nearest_phi']}) | bar {m['notated_center_bar']:5.1f}/{s['notated_total_bars']:5.1f} "
+            f"({pn['center_ratio']:.4f}) | {'-'.join(g['note_names']):15s} ({g['cross_angle_deg']}°) "
+            f"| {s['bwv']:9s} {s['title'][:45]}{strad}"
         )
 
-    # Top 25 Double Crosses (Larger Cross over Smaller Cross)
     lines.append("")
-    lines.append("--- TOP 25 DOUBLE CROSSES (LARGER CROSS OVER SMALLER CROSS) ---")
-    for d in all_double_crosses[:25]:
-        phi_tag = " [ON PHI!]" if d["on_golden_ratio"] else f" (phi_dist={d['best_bar_phi_dist']:.4f})"
+    lines.append("--- DOUBLE CROSSES (LARGER CROSS OVER SMALLER CROSS, REPEAT-DEDUPLICATED) ---")
+    for d in all_double_crosses[:20]:
         lines.append(
-            f"  [{d['relation']:15s}] ({d['large_mode']} over {d['small_mode']}) "
-            f"area_x{d['area_ratio_L_over_S']:.1f} time_x{d['time_ratio_L_over_S']:.1f} "
-            f"| L:{d['large_notes']} @bars {d['large_bars']} ({d['large_voice']}) "
-            f"| S:{d['small_notes']} @bars {d['small_bars']} ({d['small_voice']}) "
-            f"| {d['bwv']} {d['file']}{phi_tag}"
+            f"  [{d['relation']:15s}] area_x{d['area_ratio_L_over_S']:.1f} time_x{d['time_ratio_L_over_S']:.1f} "
+            f"| L:{d['large_notes']} @notated {d['large_notated_bars']}/{d['notated_total_bars']} "
+            f"| S:{d['small_notes']} @notated {d['small_notated_bars']}/{d['notated_total_bars']} "
+            f"| notated_phi_d={d['best_notated_phi_dist']:.4f} (perf={d['best_bar_phi_dist']:.4f}) "
+            f"| {d['bwv']} {d['file']}"
         )
 
     report = "\n".join(lines)
