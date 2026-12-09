@@ -44,6 +44,12 @@ VEX_SPELLINGS = {
 }
 
 PRETTY_TITLES = {
+    "data/midi/jsbach_net/goldbergvariations/988-v30.mid": ("BWV 988", "Goldberg Variations — Variation 30 (Quodlibet)"),
+    "data/midi/jsbach_net/goldbergvariations/bwv988x/988-v30.mid": ("BWV 988", "Goldberg Variations — Variation 30 (Quodlibet)"),
+    "data/midi/jsbach_net/organ/bwv537.mid": ("BWV 537", "Fantasia and Fugue in C minor for Organ"),
+    "data/midi/jsbach_net/leipzig/bwv654.mid": ("BWV 654", "Leipzig Chorale — Schmücke dich, o liebe Seele"),
+    "data/midi/jsbach_net/leipzig/bwv651.mid": ("BWV 651", "Leipzig Chorale — Fantasia super Komm, Heiliger Geist"),
+    "data/midi/jsbach_net/leipzig/bwv661.mid": ("BWV 661", "Leipzig Chorale — Nun komm, der Heiden Heiland"),
     "data/midi/bachcentral/aof/unfin.mid": ("BWV 1080", "The Art of Fugue — Contrapunctus XIV (Unfinished Quadruple Fugue)"),
     "data/midi/bachcentral/aof/tri2.mid": ("BWV 1080", "The Art of Fugue — Contrapunctus XI (Triple Fugue)"),
     "data/midi/bachcentral/aof/tri1.mid": ("BWV 1080", "The Art of Fugue — Contrapunctus VIII (Triple Fugue)"),
@@ -235,6 +241,119 @@ def extract_excerpt_for_motif(song, voices_dict: Dict[str, List[NoteEvent]], mot
     }
 
 
+def extract_grand_staff_excerpt(song, motif: Dict) -> Dict:
+    """
+    Extract a Grand Staff (treble + bass) excerpt around a grand_staff_cross motif.
+    Groups simultaneous notes into chords per stave and highlights the 4 cross notes.
+    """
+    tpb = song.ticks_per_beat
+    s_tick = motif["start_tick"]
+    e_tick = motif["end_tick"]
+    motif_pitches = motif["geometry"]["pitches"]
+    mtype = motif["motif_type"]
+    letters = ["B", "A", "C", "H"] if mtype == "BACH" else ["H", "C", "A", "B"]
+
+    # Window: 2 beats before start to 2 beats after end
+    w_start = max(0, s_tick - int(2.0 * tpb))
+    w_end = e_tick + int(2.0 * tpb)
+    win_notes = sorted(
+        [n for n in song.notes if n.channel != 9 and w_start <= n.start_tick <= w_end],
+        key=lambda n: (n.start_tick, n.pitch),
+    )
+
+    # Identify exact 4 motif notes (closest match in pitch & time within [s_tick, e_tick])
+    motif_note_map = {}  # id(n) -> letter
+    used_ids = set()
+    for idx, target_p in enumerate(motif_pitches):
+        # Match pitch within [s_tick - 2, e_tick + 2]
+        cands = [
+            n for n in win_notes
+            if n.pitch == target_p and id(n) not in used_ids and s_tick - 4 <= n.start_tick <= e_tick + 4
+        ]
+        if cands:
+            # Prefer earliest for first note, latest for last note
+            chosen = cands[0] if idx == 0 else (cands[-1] if idx == 3 else cands[0])
+            motif_note_map[id(chosen)] = letters[idx]
+            used_ids.add(id(chosen))
+
+    t0 = win_notes[0].start_tick if win_notes else s_tick
+
+    def build_stave(notes_subset):
+        if not notes_subset:
+            return []
+        # Cluster simultaneous notes (within 1/32 beat) -> pick motif note if present, else outer note
+        tol = max(1, tpb // 32)
+        clusters = []
+        cur = [notes_subset[0]]
+        for n in notes_subset[1:]:
+            if n.start_tick - cur[0].start_tick <= tol:
+                cur.append(n)
+            else:
+                clusters.append(cur)
+                cur = [n]
+        clusters.append(cur)
+
+        # Cap at 14 events centered around motif
+        if len(clusters) > 14:
+            m_idxs = [i for i, c in enumerate(clusters) if any(id(n) in motif_note_map for n in c)]
+            mid = (m_idxs[0] + m_idxs[-1]) // 2 if m_idxs else len(clusters) // 2
+            lo = max(0, mid - 7)
+            clusters = clusters[lo : lo + 14]
+
+        out = []
+        for i, c in enumerate(clusters):
+            m_notes = [n for n in c if id(n) in motif_note_map]
+            rep = m_notes[0] if m_notes else c[0]
+            dur_beats = max(0.25, rep.duration_ticks / tpb)
+            if i + 1 < len(clusters):
+                ioi = (clusters[i + 1][0].start_tick - rep.start_tick) / tpb
+                if 0.2 <= ioi <= 4.0:
+                    dur_beats = min(4.0, ioi)
+            vex_dur, q_beats, is_dotted = quantize_vex_duration(dur_beats)
+            key, acc = midi_to_vex_key(rep.pitch)
+            letter = motif_note_map.get(id(rep))
+            if letter == "B":
+                acc = "b"
+            elif letter == "H":
+                acc = "n"
+            out.append(
+                {
+                    "key": key,
+                    "acc": acc,
+                    "dur": vex_dur,
+                    "dotted": is_dotted,
+                    "beats": q_beats,
+                    "midi": rep.pitch,
+                    "is_motif": letter is not None,
+                    "letter": letter,
+                    "rel_beat": round((rep.start_tick - t0) / tpb, 3),
+                    "dur_beats": round(dur_beats, 3),
+                }
+            )
+        return out
+
+    treble_notes = build_stave([n for n in win_notes if n.pitch >= 60])
+    bass_notes = build_stave([n for n in win_notes if n.pitch < 60])
+
+    # Combined playable note list (sorted by rel_beat)
+    combined = sorted(treble_notes + bass_notes, key=lambda x: (x["rel_beat"], x["midi"]))
+
+    ts_num, ts_den = 4, 4
+    for t, num, den in sorted(song.time_sigs, key=lambda x: x[0]):
+        if t <= s_tick:
+            ts_num, ts_den = num, den
+        else:
+            break
+
+    return {
+        "clef": "grand",
+        "time_sig": f"{ts_num}/{ts_den}",
+        "treble": treble_notes,
+        "bass": bass_notes,
+        "notes": combined,
+    }
+
+
 def main():
     raw = json.loads(RESULTS_JSON.read_text())
     summary = raw["summary"]
@@ -250,7 +369,7 @@ def main():
         bach_motifs = [
             m
             for m in w["motifs"]
-            if m["motif_type"] == "BACH"
+            if (m["motif_type"] == "BACH" or m["detection_mode"] == "grand_staff_cross")
             and not m.get("in_repeated_pass", False)
             and m.get("enharmonic_verified", True) is not False
         ]
@@ -273,9 +392,14 @@ def main():
 
         for m in bach_motifs:
             mid_id += 1
-            excerpt = extract_excerpt_for_motif(song, voices_dict, m)
+            excerpt = (
+                extract_grand_staff_excerpt(song, m)
+                if m["detection_mode"] == "grand_staff_cross"
+                else extract_excerpt_for_motif(song, voices_dict, m)
+            )
             g = m["geometry"]
             p = m["phi"]
+            letters_seq = ["B", "A", "C", "H"] if m["motif_type"] == "BACH" else ["H", "C", "A", "B"]
             best_phi_dist = min(
                 p["notated_bars"]["min_phi_dist"],
                 p["bars"]["min_phi_dist"],
@@ -291,20 +415,34 @@ def main():
             # Compute relative pitch-time coords for the 4 motif notes specifically
             motif_only = [n for n in excerpt["notes"] if n["is_motif"]]
             if len(motif_only) == 4:
-                b0 = motif_only[0]["rel_beat"]
-                cross_pts = [
-                    {
-                        "letter": n["letter"],
-                        "t": round(n["rel_beat"] - b0, 3),
-                        "p": n["midi"],
-                        "name": g["note_names"][idx],
-                    }
-                    for idx, n in enumerate(motif_only)
-                ]
+                # Re-order motif_only to match letters_seq (important for simultaneous grand-staff shafts!)
+                by_let = {n["letter"]: n for n in motif_only}
+                ordered = [by_let[l] for l in letters_seq if l in by_let]
+                if len(ordered) == 4:
+                    b0 = min(n["rel_beat"] for n in ordered)
+                    cross_pts = [
+                        {
+                            "letter": n["letter"],
+                            "t": round(n["rel_beat"] - b0, 3),
+                            "p": n["midi"],
+                            "name": g["note_names"][idx],
+                        }
+                        for idx, n in enumerate(ordered)
+                    ]
+                else:
+                    cross_pts = [
+                        {
+                            "letter": letters_seq[idx],
+                            "t": round(idx * (g["time_span_beats"] / 3.0), 3),
+                            "p": g["pitches"][idx],
+                            "name": g["note_names"][idx],
+                        }
+                        for idx in range(4)
+                    ]
             else:
                 cross_pts = [
                     {
-                        "letter": ["B", "A", "C", "H"][idx],
+                        "letter": letters_seq[idx],
                         "t": round(idx * (g["time_span_beats"] / 3.0), 3),
                         "p": g["pitches"][idx],
                         "name": g["note_names"][idx],
@@ -316,6 +454,7 @@ def main():
                 {
                     "id": mid_id,
                     "file": rel_path,
+                    "motif_type": m["motif_type"],
                     "source_format": w.get("source_format", "midi"),
                     "repeats_detected": w.get("repeats_detected", 0),
                     "folded_repeat_bar_count": w.get("folded_repeat_bar_count", 0),
@@ -358,8 +497,8 @@ def main():
             dc_copy["title"] = pretty_title
             double_cross_records.append(dc_copy)
 
-    # Sort motifs: crosses first, then direct_melodic first, then closest to notated Phi (bars)
-    mode_rank = {"direct_melodic": 0, "salient_long_note": 1, "structural_downbeat": 2}
+    # Sort motifs: crosses first, then direct_melodic > grand_staff_cross > salient > downbeat, then closest to notated Phi
+    mode_rank = {"direct_melodic": 0, "grand_staff_cross": 1, "salient_long_note": 2, "structural_downbeat": 3}
     motif_records.sort(
         key=lambda r: (
             0 if r["is_cross"] else 1,

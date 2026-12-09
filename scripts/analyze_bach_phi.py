@@ -570,6 +570,191 @@ def infer_metadata(rel_path: str, song: MidiSong) -> Tuple[str, str]:
     return bwv, title
 
 
+def detect_grand_staff_crosses(
+    song: MidiSong,
+    all_notes_sorted: List[NoteEvent],
+    bar_cache,
+    piece_start_bar: int,
+    folded_bars: Set[int],
+) -> List[Tuple[Tuple[NoteEvent, NoteEvent, NoteEvent, NoteEvent], str, Dict]]:
+    """
+    Detect true multi-voice / grand-staff cruciform crosses (spanning bass & treble
+    clefs or >=2 distinct voices with vertical shaft >= 12 semitones), supporting:
+      - Forward B-A-C-H: left=B(10), shaft=(C(0) top, A(9) bottom), right=H(11)
+      - Retrograde H-C-A-B: left=H(11), shaft=(C(0) top, A(9) bottom), right=B(10)
+    Allows simultaneous vertical shafts (t_C == t_A, as in Goldberg Var. 30 Bar 11!)
+    as well as slightly staggered shafts strictly inside (t_left, t_right).
+    Deduplicates to at most one highest-quality cross per notated bar per motif_type.
+    """
+    tpb = song.ticks_per_beat
+    min_dur = int(0.45 * tpb)  # salient notes (eighth note or longer)
+    max_span_ticks = int(4.0 * tpb)  # compact within ~1 bar
+    min_span_ticks = int(0.5 * tpb)
+
+    # Filter salient notes (skip percussion & repeated-pass bars)
+    salient = []
+    for n in all_notes_sorted:
+        if n.channel == 9 or n.duration_ticks < min_dur:
+            continue
+        if (n.pitch % 12) not in (9, 10, 11, 0):
+            continue
+        b_perf = song.tick_to_bar(n.start_tick, bar_cache) - piece_start_bar
+        if int(math.floor(b_perf + 1e-6)) in folded_bars:
+            continue
+        salient.append(n)
+
+    if len(salient) < 4:
+        return []
+
+    by_pc = {9: [], 10: [], 11: [], 0: []}
+    for n in salient:
+        by_pc[n.pitch % 12].append(n)
+
+    # Require at least one note of each pitch class
+    if not all(by_pc[pc] for pc in (9, 10, 11, 0)):
+        return []
+
+    starts_by_pc = {pc: [n.start_tick for n in lst] for pc, lst in by_pc.items()}
+
+    # Best candidate per (motif_type, notated_bar_int)
+    best_per_bar: Dict[Tuple[str, int], Tuple[float, Tuple[NoteEvent, NoteEvent, NoteEvent, NoteEvent], str, Dict]] = {}
+
+    for motif_type, left_pc, right_pc in (("BACH", 10, 11), ("HCAB_retrograde", 11, 10)):
+        left_list = by_pc[left_pc]
+        right_list = by_pc[right_pc]
+        c_list = by_pc[0]
+        a_list = by_pc[9]
+        right_starts = starts_by_pc[right_pc]
+        c_starts = starts_by_pc[0]
+        a_starts = starts_by_pc[9]
+
+        for n_left in left_list:
+            t1 = n_left.start_tick
+            r_lo = bisect.bisect_left(right_starts, t1 + min_span_ticks)
+            r_hi = bisect.bisect_right(right_starts, t1 + max_span_ticks)
+            if r_lo >= r_hi:
+                continue
+
+            # Candidate C and A strictly inside (t1, t1 + max_span_ticks)
+            c_lo = bisect.bisect_right(c_starts, t1)
+            c_hi = bisect.bisect_left(c_starts, t1 + max_span_ticks)
+            a_lo = bisect.bisect_right(a_starts, t1)
+            a_hi = bisect.bisect_left(a_starts, t1 + max_span_ticks)
+            if c_lo >= c_hi or a_lo >= a_hi:
+                continue
+
+            for ri in range(r_lo, r_hi):
+                n_right = right_list[ri]
+                t4 = n_right.start_tick
+                span = t4 - t1
+
+                # Shaft notes strictly between t1 and t4
+                for ci in range(c_lo, c_hi):
+                    n_c = c_list[ci]
+                    tc = n_c.start_tick
+                    if tc >= t4:
+                        break
+                    # Require C near middle of [t1, t4]
+                    if not (0.15 * span <= (tc - t1) <= 0.85 * span):
+                        continue
+
+                    for ai in range(a_lo, a_hi):
+                        n_a = a_list[ai]
+                        ta = n_a.start_tick
+                        if ta >= t4:
+                            break
+                        if not (0.15 * span <= (ta - t1) <= 0.85 * span):
+                            continue
+
+                        # Vertical shaft requirement: C above A by >= 12 semitones (spans grand staff!)
+                        dp_shaft = n_c.pitch - n_a.pitch
+                        if dp_shaft < 12:
+                            continue
+
+                        # Must span >= 2 distinct voices/tracks AND cross Middle C (bass + treble)
+                        if len({n_left.track_idx, n_c.track_idx, n_a.track_idx, n_right.track_idx}) < 2:
+                            continue
+                        p_min = min(n_left.pitch, n_c.pitch, n_a.pitch, n_right.pitch)
+                        p_max = max(n_left.pitch, n_c.pitch, n_a.pitch, n_right.pitch)
+                        if not (p_min < 60 <= p_max):
+                            continue
+
+                        # Nearly vertical shaft: |tc - ta| <= 0.25 * span (tight verticality!)
+                        dt_shaft = abs(tc - ta)
+                        if dt_shaft > 0.25 * span:
+                            continue
+
+                        # Exact 2D intersection of crossbar (n_left -> n_right) and shaft (n_a -> n_c)
+                        p1, p4 = float(n_left.pitch), float(n_right.pitch)
+                        pa, pc_val = float(n_a.pitch), float(n_c.pitch)
+                        dx1 = float(t4 - t1)
+                        dy1 = p4 - p1
+                        dx2 = float(tc - ta)
+                        dy2 = pc_val - pa
+                        denom = dx1 * dy2 - dy1 * dx2
+                        if abs(denom) < 1e-9:
+                            continue
+                        rx = float(ta - t1)
+                        ry = pa - p1
+                        u_val = (rx * dy2 - ry * dx2) / denom
+                        v_val = (rx * dy1 - ry * dx1) / denom
+                        if not (0.20 <= u_val <= 0.80 and 0.20 <= v_val <= 0.80):
+                            continue
+
+                        # Scale-invariant unit-box cross angle
+                        box_p = max(1.0, float(p_max - p_min))
+                        ux1, uy1 = dx1 / dx1, dy1 / box_p
+                        ux2, uy2 = dx2 / dx1, dy2 / box_p
+                        n1 = math.hypot(ux1, uy1)
+                        n2 = math.hypot(ux2, uy2)
+                        cos_a = max(-1.0, min(1.0, abs(ux1 * ux2 + uy1 * uy2) / (n1 * n2)))
+                        angle_deg = round(math.degrees(math.acos(cos_a)), 2)
+                        if angle_deg < 35.0:
+                            continue
+
+                        # Order middle two notes canonically for BACH (B, A, C, H) vs HCAB (H, C, A, B)
+                        notes4 = (n_left, n_a, n_c, n_right) if motif_type == "BACH" else (n_left, n_c, n_a, n_right)
+                        t_cross = (t1 + u_val * dx1) / tpb
+                        p_cross = p1 + u_val * dy1
+
+                        geom = {
+                            "is_cross": True,
+                            "contour_type": "grand_staff_vertical" if dt_shaft <= int(0.05 * tpb) else "grand_staff_cross",
+                            "intervals": [notes4[1].pitch - notes4[0].pitch, notes4[2].pitch - notes4[1].pitch, notes4[3].pitch - notes4[2].pitch],
+                            "pitches": [n.pitch for n in notes4],
+                            "note_names": [midi_to_name(n.pitch) for n in notes4],
+                            "cross_u": round(u_val, 4),
+                            "cross_v": round(v_val, 4),
+                            "cross_center_beat": round(t_cross, 4),
+                            "cross_center_pitch": round(p_cross, 2),
+                            "cross_angle_deg": angle_deg,
+                            "time_span_beats": round(span / tpb, 4),
+                            "pitch_span_semitones": dp_shaft,
+                            "total_pitch_span": p_max - p_min,
+                            "cross_area": round((span / tpb) * dp_shaft, 4),
+                        }
+
+                        # Quality score (lower is better): strongly prefer simultaneous vertical shafts,
+                        # high angle, centered (u,v), and compact span
+                        vertical_pen = (dt_shaft / max(1.0, span)) * 10.0
+                        sym_pen = abs(u_val - 0.5) + abs(v_val - 0.5)
+                        angle_pen = (90.0 - angle_deg) / 90.0
+                        score = vertical_pen + sym_pen + angle_pen + 0.15 * (span / tpb)
+
+                        c_bar_perf = song.tick_to_bar(int(round(t_cross * tpb)), bar_cache) - piece_start_bar
+                        notated_b_int = int(math.floor(map_bar_to_notated(c_bar_perf, folded_bars) + 1e-6))
+                        bar_key = (motif_type, notated_b_int)
+                        if bar_key not in best_per_bar or score < best_per_bar[bar_key][0]:
+                            best_per_bar[bar_key] = (score, notes4, motif_type, geom)
+
+    # Keep only simultaneous or ultra-clean vertical shafts (dt_shaft == 0 OR angle >= 55°)
+    results = []
+    for _, (score, notes4, motif_type, geom) in sorted(best_per_bar.items()):
+        if geom["contour_type"] == "grand_staff_vertical" or geom["cross_angle_deg"] >= 60.0:
+            results.append((notes4, motif_type, geom))
+    return results
+
+
 def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dict]:
     song = parse_kern(path) if source_format == "kern_score" else parse_midi(path)
     if len(song.notes) < 4:
@@ -618,6 +803,7 @@ def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dic
         voice_label: str,
         motif_type: str,
         detection_mode: str,
+        override_geom: Optional[Dict] = None,
     ):
         sig_key = (
             motif_type,
@@ -628,7 +814,7 @@ def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dic
             return
         seen_motif_keys.add(sig_key)
 
-        geom = analyze_cross_geometry(notes4, song.ticks_per_beat)
+        geom = override_geom if override_geom is not None else analyze_cross_geometry(notes4, song.ticks_per_beat)
         if detection_mode != "direct_melodic" and not geom["is_cross"]:
             return
 
@@ -738,6 +924,13 @@ def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dic
                     if ("BACH", "direct_melodic", tuple((n.start_tick, n.pitch) for n in hit)) not in seen_motif_keys:
                         record_hit(hit, v_label, "BACH", "structural_downbeat")
 
+    # 5. Grand-staff / cross-voice cruciform detector (forward B-A-C-H & retrograde H-C-A-B)
+    for gs_notes4, gs_mtype, gs_geom in detect_grand_staff_crosses(
+        song, all_notes_sorted, bar_cache, piece_start_bar, folded_bars
+    ):
+        v_lbl = "GrandStaff(" + ",".join(sorted({f"T{n.track_idx}" for n in gs_notes4})) + ")"
+        record_hit(gs_notes4, v_lbl, gs_mtype, "grand_staff_cross", override_geom=gs_geom)
+
     song_info = {
         "rel_path": rel_path,
         "source_format": source_format,
@@ -822,6 +1015,7 @@ def main():
     kern_enharmonic_false_pos = 0
     salient_bach = []
     structural_bach = []
+    grand_staff_crosses = []
     hcab_hits = []
     all_double_crosses = []
 
@@ -847,6 +1041,9 @@ def main():
             elif m["motif_type"] == "BACH" and m["detection_mode"] == "structural_downbeat":
                 if not m["in_repeated_pass"] and m["enharmonic_verified"] is not False:
                     structural_bach.append((s, m))
+            elif m["detection_mode"] == "grand_staff_cross":
+                if not m["in_repeated_pass"] and m["enharmonic_verified"] is not False:
+                    grand_staff_crosses.append((s, m))
             elif m["motif_type"] == "HCAB_retrograde":
                 if not m["in_repeated_pass"] and m["enharmonic_verified"] is not False:
                     hcab_hits.append((s, m))
@@ -904,6 +1101,7 @@ def main():
             "total_direct_BACH_crosses": n_cd,
             "total_salient_long_note_BACH_crosses": len(salient_bach),
             "total_structural_downbeat_BACH_crosses": len(structural_bach),
+            "total_grand_staff_crosses": len(grand_staff_crosses),
             "total_retrograde_HCAB_occurrences": len(hcab_hits),
             "total_double_cross_pairs": len(all_double_crosses),
         },
@@ -996,6 +1194,7 @@ def main():
     lines.append(f"Total unique direct B-A-C-H crosses:     {n_cd}")
     lines.append(f"Total salient long-note crosses:         {len(salient_bach)}")
     lines.append(f"Total structural downbeat crosses:       {len(structural_bach)}")
+    lines.append(f"Total grand-staff / cross-voice crosses: {len(grand_staff_crosses)}")
     lines.append("")
     lines.append("--- GOLDEN RATIO STATISTICAL CHECK (Notated / Repeat-Folded Bars) ---")
     if n_cd > 0:
@@ -1028,6 +1227,25 @@ def main():
             f"| S:{d['small_notes']} @notated {d['small_notated_bars']}/{d['notated_total_bars']} "
             f"| notated_phi_d={d['best_notated_phi_dist']:.4f} (perf={d['best_bar_phi_dist']:.4f}) "
             f"| {d['bwv']} {d['file']}"
+        )
+
+    lines.append("")
+    lines.append("--- TOP 25 GRAND-STAFF / CROSS-VOICE CRUCIFORM CROSSES (NEAREST TO NOTATED PHI) ---")
+    gs_sorted = sorted(
+        grand_staff_crosses,
+        key=lambda x: (
+            0 if x[1]["geometry"]["contour_type"] == "grand_staff_vertical" else 1,
+            x[1]["phi"]["notated_bars"]["min_phi_dist"],
+        ),
+    )
+    for s, m in gs_sorted[:25]:
+        pn = m["phi"]["notated_bars"]
+        g = m["geometry"]
+        tag = "[SCORE]" if s["source_format"] == "kern_score" else ("[FOLD]" if s["repeats_detected"] else "[MIDI]")
+        lines.append(
+            f"  {tag:7s} [{m['motif_type']:15s}] dist={pn['min_phi_dist']:.4f} | bar {m['notated_center_bar']:5.1f}/{s['notated_total_bars']:5.1f} "
+            f"({pn['center_ratio']:.4f}) | {'-'.join(g['note_names']):15s} ({g['contour_type']}, {g['cross_angle_deg']}°) "
+            f"| {s['bwv']:9s} {s['title'][:42]}"
         )
 
     report = "\n".join(lines)
