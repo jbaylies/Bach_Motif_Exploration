@@ -10,6 +10,7 @@ let ACTIVE_TIMEOUTS = [];
 
 const MODE_LABELS = {
   direct_melodic: "Direct Melodic",
+  grand_staff_cross: "Grand-Staff Cross",
   salient_long_note: "Salient Long-Note",
   structural_downbeat: "Structural Downbeat",
 };
@@ -158,6 +159,55 @@ function renderCorpusStrip(motifs) {
   });
 }
 
+function buildVexNotes(VF, notesData, clef, annJustify) {
+  const vexNotes = notesData.map((nd) => {
+    const baseDur = nd.dur.replace("d", "");
+    const sn = new VF.StaveNote({
+      clef: clef || "treble",
+      keys: [nd.key],
+      duration: baseDur,
+      auto_stem: true,
+    });
+
+    if (nd.acc) {
+      sn.addModifier(new VF.Accidental(nd.acc), 0);
+    }
+    if (nd.dotted) {
+      VF.Dot.buildAndAttach([sn], { all: true });
+    }
+
+    if (nd.is_motif) {
+      sn.setStyle({ fillStyle: "#b91c1c", strokeStyle: "#b91c1c" });
+      const ann = new VF.Annotation(nd.letter || "")
+        .setFont("Georgia", 14, "bold")
+        .setVerticalJustification(annJustify);
+      ann.setStyle({ fillStyle: "#b91c1c" });
+      sn.addModifier(ann, 0);
+    } else {
+      sn.setStyle({ fillStyle: "#2c2825", strokeStyle: "#2c2825" });
+    }
+    return sn;
+  });
+
+  const beams = [];
+  let run = [];
+  vexNotes.forEach((sn, idx) => {
+    const d = notesData[idx].dur.replace("d", "");
+    if (d === "8" || d === "16") {
+      run.push(sn);
+      if (run.length === 4) {
+        beams.push(new VF.Beam(run));
+        run = [];
+      }
+    } else {
+      if (run.length >= 2) beams.push(new VF.Beam(run));
+      run = [];
+    }
+  });
+  if (run.length >= 2) beams.push(new VF.Beam(run));
+  return { vexNotes, beams };
+}
+
 function renderVexFlow(motif) {
   const container = document.getElementById("vexflow-container");
   container.innerHTML = "";
@@ -169,6 +219,52 @@ function renderVexFlow(motif) {
   }
 
   const excerpt = motif.excerpt;
+  if (excerpt.clef === "grand") {
+    const trebleData = excerpt.treble || [];
+    const bassData = excerpt.bass || [];
+    const maxLen = Math.max(trebleData.length, bassData.length, 4);
+    const width = Math.max(680, Math.min(1060, maxLen * 62 + 150));
+    const height = 265;
+
+    const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
+    renderer.resize(width, height);
+    const ctx = renderer.getContext();
+
+    const staveTop = new VF.Stave(34, 24, width - 54);
+    staveTop.addClef("treble");
+    try { staveTop.addTimeSignature(excerpt.time_sig || "4/4"); } catch (_) { staveTop.addTimeSignature("4/4"); }
+    staveTop.setContext(ctx).draw();
+
+    const staveBot = new VF.Stave(34, 134, width - 54);
+    staveBot.addClef("bass");
+    try { staveBot.addTimeSignature(excerpt.time_sig || "4/4"); } catch (_) { staveBot.addTimeSignature("4/4"); }
+    staveBot.setContext(ctx).draw();
+
+    new VF.StaveConnector(staveTop, staveBot).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
+    new VF.StaveConnector(staveTop, staveBot).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
+    new VF.StaveConnector(staveTop, staveBot).setType(VF.StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();
+
+    const fmtW = width - 150;
+    if (trebleData.length) {
+      const { vexNotes, beams } = buildVexNotes(VF, trebleData, "treble", VF.Annotation.VerticalJustify.TOP);
+      const vTop = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(vexNotes);
+      new VF.Formatter().joinVoices([vTop]).format([vTop], fmtW);
+      vTop.draw(ctx, staveTop);
+      beams.forEach((b) => b.setContext(ctx).draw());
+    }
+    if (bassData.length) {
+      const { vexNotes, beams } = buildVexNotes(VF, bassData, "bass", VF.Annotation.VerticalJustify.BOTTOM);
+      const vBot = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(vexNotes);
+      new VF.Formatter().joinVoices([vBot]).format([vBot], fmtW);
+      vBot.draw(ctx, staveBot);
+      beams.forEach((b) => b.setContext(ctx).draw());
+    }
+
+    document.getElementById("score-caption").textContent =
+      `Grand Staff (Treble + Bass) · Meter: ${excerpt.time_sig} · ${motif.voice}`;
+    return;
+  }
+
   const notesData = excerpt.notes || [];
   if (!notesData.length) return;
 
@@ -190,53 +286,7 @@ function renderVexFlow(motif) {
   }
   stave.setContext(ctx).draw();
 
-  const vexNotes = notesData.map((nd) => {
-    const baseDur = nd.dur.replace("d", "");
-    const sn = new VF.StaveNote({
-      clef: excerpt.clef || "treble",
-      keys: [nd.key],
-      duration: baseDur,
-      auto_stem: true,
-    });
-
-    if (nd.acc) {
-      sn.addModifier(new VF.Accidental(nd.acc), 0);
-    }
-    if (nd.dotted) {
-      VF.Dot.buildAndAttach([sn], { all: true });
-    }
-
-    if (nd.is_motif) {
-      sn.setStyle({ fillStyle: "#b91c1c", strokeStyle: "#b91c1c" });
-      const ann = new VF.Annotation(nd.letter || "")
-        .setFont("Georgia", 14, "bold")
-        .setVerticalJustification(VF.Annotation.VerticalJustify.TOP);
-      ann.setStyle({ fillStyle: "#b91c1c" });
-      sn.addModifier(ann, 0);
-    } else {
-      sn.setStyle({ fillStyle: "#2c2825", strokeStyle: "#2c2825" });
-    }
-    return sn;
-  });
-
-  // Group beamable notes (8th & 16th) in short contiguous runs of 2-4
-  const beams = [];
-  let run = [];
-  vexNotes.forEach((sn, idx) => {
-    const d = notesData[idx].dur.replace("d", "");
-    if (d === "8" || d === "16") {
-      run.push(sn);
-      if (run.length === 4) {
-        beams.push(new VF.Beam(run));
-        run = [];
-      }
-    } else {
-      if (run.length >= 2) beams.push(new VF.Beam(run));
-      run = [];
-    }
-  });
-  if (run.length >= 2) beams.push(new VF.Beam(run));
-
+  const { vexNotes, beams } = buildVexNotes(VF, notesData, excerpt.clef || "treble", VF.Annotation.VerticalJustify.TOP);
   const voice = new VF.Voice({ num_beats: 4, beat_value: 4 });
   voice.setStrict(false);
   voice.addTickables(vexNotes);
@@ -380,6 +430,7 @@ function selectMotif(id, scrollIntoView = false) {
   if (motif.bwv && motif.bwv !== "—") badges.push(`<span class="badge bwv">${escapeHtml(motif.bwv)}</span>`);
   badges.push(sourceBadgeHtml(motif));
   badges.push(`<span class="badge mode">${MODE_LABELS[motif.detection_mode] || motif.detection_mode}</span>`);
+  if (motif.motif_type === "HCAB_retrograde") badges.push(`<span class="badge">Retrograde H–C–A–B</span>`);
   if (motif.is_cross) badges.push(`<span class="badge cross">Cruciform Cross (${motif.cross_angle_deg}°)</span>`);
   if (motif.straddles_phi_any || motif.best_phi_dist <= 0.025) {
     badges.push(`<span class="badge phi">On / Very Near Φ</span>`);
