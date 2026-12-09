@@ -1,0 +1,15 @@
+# Downloaded MIDI corpus and raw archives (regenerate via scripts/download_bach_midi.py)
+data/raw/
+data/midi/
+
+# Generated static site build directory (deployed on the gh-pages branch)
+site/
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.DS_Store
+*.log

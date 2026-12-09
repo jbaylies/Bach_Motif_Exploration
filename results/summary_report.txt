@@ -1,0 +1,72 @@
+==============================================================================
+J.S. BACH MIDI CORPUS — B-A-C-H MOTIF, CROSS & GOLDEN RATIO ANALYSIS
+==============================================================================
+Unique works analyzed:                704 (from 876 MIDI files)
+Works with direct melodic B-A-C-H:    45
+Works with cruciform B-A-C-H cross:   39
+Works with B-A-C-H cross ON Phi:      5
+Works with Double Cross (Big/Small):  1
+Total direct B-A-C-H occurrences:     70 (64 crosses)
+Total salient long-note crosses:      14
+Total structural downbeat crosses:    5
+Total retrograde H-C-A-B occurrences: 87
+Total double-cross pairs found:       2
+
+--- GOLDEN RATIO STATISTICAL CHECK (Direct Melodic B-A-C-H Crosses) ---
+  Straddles 0.618 or 0.382 (bars):  2/64 (3.1%)
+  Within +-1.0% of Phi (bars):      0/64 (0.0%)  [uniform expected: 4.0% = 2.6]
+  Within +-2.5% of Phi (bars):      3/64 (4.7%)  [uniform expected: 10.0% = 6.4]
+  Within +-5.0% of Phi (bars):      10/64 (15.6%)  [uniform expected: 20.0% = 12.8]
+
+--- TOP 20 WORKS BY DIRECT B-A-C-H CROSS COUNT ---
+  [ 6x] BWV 811    | data/midi/jsbach_net/english_suites/bwv811/bwv811h.mid (111.95 bars)
+  [ 5x]            | data/midi/bachcentral/aof/tri2.mid (184.0 bars)
+  [ 5x]            | data/midi/bachcentral/aof/unfin.mid (239.0 bars)
+  [ 3x] BWV 1063   | data/midi/jsbach_net/concertos/bwv1063.mid (583.0 bars)
+  [ 2x]            | data/midi/bachcentral/aof/tri1.mid (187.75 bars)
+  [ 2x]            | data/midi/bachcentral/cantatas/jesu1.mid (142.01 bars)
+  [ 2x]            | data/midi/bachcentral/cantatas/jesu2.mid (71.67 bars)
+  [ 2x]            | data/midi/bachcentral/organ/trio3b.mid (64.0 bars)
+  [ 2x] BWV 248a   | data/midi/jsbach_net/christmasoratorio/bwv0248a.mid (901.75 bars)
+  [ 2x] BWV 807    | data/midi/jsbach_net/english_suites/bwv807/bwv807b.mid (51.9 bars)
+  [ 2x] BWV 667    | data/midi/jsbach_net/leipzig/bwv667.mid (27.0 bars)
+  [ 2x] BWV 541    | data/midi/jsbach_net/organ/jsbwv541.mid (165.0 bars)
+  [ 2x] BWV 1011   | data/midi/jsbach_net/solo_cello/bwv1011/cs5-3cou.mid (48.83 bars)
+  [ 2x] BWV 1004   | data/midi/jsbach_net/solo_violin/bwv1004/vp2-3sar.mid (52.0 bars)
+  [ 1x]            | data/midi/bachcentral/aof/cnt1.mid (90.0 bars)
+  [ 1x]            | data/midi/bachcentral/aof/inver2.mid (138.0 bars)
+  [ 1x]            | data/midi/bachcentral/brandenb/brand2.mid (324.0 bars)
+  [ 1x]            | data/midi/bachcentral/brandenb/brand41.mid (427.0 bars)
+  [ 1x]            | data/midi/bachcentral/chorales/11jesu.mid (40.75 bars)
+  [ 1x]            | data/midi/bachcentral/fugues/fuguegm.mid (115.0 bars)
+
+--- TOP 25 DIRECT B-A-C-H CROSSES NEAREST TO GOLDEN RATIO (BARS) ---
+  dist=0.0129 (phi_618) | bar 68.8/112.0 (0.6052) | Bb2-A2-C3-B2       (canonical_close, 45.0°) | BWV 811 data/midi/jsbach_net/english_suites/bwv811/bwv811h.mid
+  dist=0.0161 (phi_382) | bar 20.1/48.0 (0.3981) | Bb4-A4-C5-B4       (canonical_close, 42.21°) | BWV 811 data/midi/jsbach_net/english_suites/bwv811/bwv811e.mid [STRADDLES PHI]
+  dist=0.0220 (phi_618) | bar 578.2/901.8 (0.6401) | Bb4-A4-C5-B4       (canonical_close, 53.13°) | BWV 248a data/midi/jsbach_net/christmasoratorio/bwv0248a.mid
+  dist=0.0291 (phi_618) | bar 111.6/187.8 (0.5889) | Bb3-A3-C4-B3       (canonical_close, 53.13°) |  data/midi/bachcentral/aof/tri1.mid
+  dist=0.0318 (phi_618) | bar 66.6/112.0 (0.5862) | Bb4-A4-C5-B4       (canonical_close, 53.13°) | BWV 811 data/midi/jsbach_net/english_suites/bwv811/bwv811h.mid
+  dist=0.0365 (phi_382) | bar 50.1/142.0 (0.3454) | Bb4-A4-C5-B4       (canonical_close, 53.13°) |  data/midi/bachcentral/cantatas/jesu1.mid
+  dist=0.0374 (phi_618) | bar 28.3/47.0 (0.5807) | Bb4-A4-C5-B4       (canonical_close, 33.69°) | BWV 1005 data/midi/jsbach_net/solo_violin/bwv1005/vs3-1ada.mid
+  dist=0.0409 (phi_382) | bar 111.5/324.0 (0.3411) | Bb2-A2-C3-B2       (canonical_close, 53.13°) |  data/midi/bachcentral/brandenb/brand2.mid
+  dist=0.0417 (phi_382) | bar 11.3/24.2 (0.4237) | Bb4-A4-C5-B4       (canonical_close, 49.26°) |  data/midi/bachcentral/organ/catech8.mid [STRADDLES PHI]
+  dist=0.0498 (phi_382) | bar 196.4/588.3 (0.3322) | Bb4-A4-C5-B4       (canonical_close, 51.91°) | BWV 243 data/midi/jsbach_net/magnificat/bwv0243.mid
+  dist=0.0517 (phi_618) | bar 49.0/71.7 (0.6698) | Bb4-A4-C5-B4       (canonical_close, 45.0°) |  data/midi/bachcentral/cantatas/jesu2.mid
+  dist=0.0607 (phi_618) | bar 29.9/51.9 (0.5574) | Bb4-A4-C5-B4       (canonical_close, 55.62°) | BWV 807 data/midi/jsbach_net/english_suites/bwv807/bwv807b.mid
+  dist=0.0630 (phi_618) | bar 242.4/354.5 (0.6810) | Bb3-A3-C4-B3       (canonical_close, 49.76°) | BWV 1005 data/midi/jsbach_net/solo_violin/bwv1005/vs3-2fug.mid
+  dist=0.0675 (phi_382) | bar 41.5/90.0 (0.4495) | Bb4-A4-C5-B4       (canonical_close, 63.43°) |  data/midi/bachcentral/aof/cnt1.mid
+  dist=0.0704 (phi_382) | bar 85.9/187.8 (0.4524) | Bb4-A4-C5-B4       (canonical_close, 53.13°) |  data/midi/bachcentral/aof/tri1.mid
+  dist=0.0762 (phi_382) | bar 179.2/583.0 (0.3058) | Bb4-A4-C5-B4       (canonical_close, 53.13°) | BWV 1063 data/midi/jsbach_net/concertos/bwv1063.mid
+  dist=0.0788 (phi_382) | bar 77.0/165.0 (0.4607) | Bb3-A3-C4-B3       (canonical_close, 54.46°) | BWV 541 data/midi/jsbach_net/organ/jsbwv541.mid
+  dist=0.0804 (phi_618) | bar 51.1/71.7 (0.6985) | Bb4-A4-C5-B4       (canonical_close, 53.13°) |  data/midi/bachcentral/cantatas/jesu2.mid
+  dist=0.0827 (phi_382) | bar 30.7/64.0 (0.4647) | Bb4-A4-C5-B4       (canonical_close, 57.65°) |  data/midi/bachcentral/organ/trio3b.mid
+  dist=0.0843 (phi_618) | bar 35.3/48.8 (0.7023) | Bb3-A3-C4-B3       (canonical_close, 60.26°) | BWV 1011 data/midi/jsbach_net/solo_cello/bwv1011/cs5-3cou.mid
+  dist=0.0846 (phi_382) | bar 17.6/35.5 (0.4666) | Bb4-A4-C5-B4       (canonical_close, 40.6°) |  data/midi/bachcentral/sinfon/sinfon9.mid
+  dist=0.0888 (phi_618) | bar 60.2/112.0 (0.5292) | Bb2-A2-C3-B2       (canonical_close, 45.0°) | BWV 811 data/midi/jsbach_net/english_suites/bwv811/bwv811h.mid
+  dist=0.0970 (phi_618) | bar 304.8/583.0 (0.5210) | Bb4-A4-C5-B4       (canonical_close, 60.26°) | BWV 1063 data/midi/jsbach_net/concertos/bwv1063.mid
+  dist=0.0993 (phi_618) | bar 222.5/427.0 (0.5187) | Bb3-A3-C4-B3       (canonical_close, 60.26°) |  data/midi/bachcentral/brandenb/brand41.mid
+  dist=0.0999 (phi_382) | bar 26.1/52.0 (0.4818) | Bb4-A4-C5-B4       (canonical_close, 48.37°) | BWV 1004 data/midi/jsbach_net/solo_violin/bwv1004/vp2-3sar.mid
+
+--- TOP 25 DOUBLE CROSSES (LARGER CROSS OVER SMALLER CROSS) ---
+  [nearby_paired  ] (direct_melodic over direct_melodic) area_x2.2 time_x2.2 | L:Bb4-A4-C5-B4 @bars 66.25-67.13 (T1C0_sky) | S:Bb2-A2-C3-B2 @bars 68.58-68.98 (T2C1_v0) | BWV 811 data/midi/jsbach_net/english_suites/bwv811/bwv811h.mid (phi_dist=0.0129)
+  [nearby_paired  ] (direct_melodic over direct_melodic) area_x2.2 time_x2.2 | L:Bb4-A4-C5-B4 @bars 98.25-99.13 (T1C0_sky) | S:Bb2-A2-C3-B2 @bars 100.58-100.98 (T2C1_v1) | BWV 811 data/midi/jsbach_net/english_suites/bwv811/bwv811h.mid (phi_dist=0.2540)
