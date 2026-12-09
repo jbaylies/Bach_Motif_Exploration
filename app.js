@@ -82,8 +82,32 @@ function playNotes(notes, bpm = 100) {
   });
 }
 
+function getBasis() {
+  const el = document.getElementById("basis-select");
+  return el ? el.value : "notated_bars";
+}
+
+function sourceBadgeHtml(m) {
+  if (m.source_format === "kern_score") {
+    return `<span class="badge score" title="Humdrum **kern score: exact barlines, unrepeated, enharmonic B♭–A–C–B♮ verified">Score **kern ✓</span>`;
+  }
+  if (m.repeats_detected > 0) {
+    return `<span class="badge folded" title="${m.folded_repeat_bar_count} repeated bars folded out of MIDI">MIDI (Folded)</span>`;
+  }
+  return `<span class="badge">MIDI</span>`;
+}
+
 function renderCorpusStrip(motifs) {
   const container = document.getElementById("corpus-strip-svg");
+  const basis = getBasis();
+  const titleEl = document.getElementById("strip-title");
+  if (titleEl) {
+    titleEl.textContent =
+      basis === "notated_bars"
+        ? "Corpus-Wide Position of All Direct B–A–C–H Crosses (Notated / Repeat-Folded Bars, 0% → 100%)"
+        : "Corpus-Wide Position of All Direct B–A–C–H Crosses (Performed / Raw MIDI Bars, 0% → 100%)";
+  }
+
   const directCrosses = motifs.filter(
     (m) => m.detection_mode === "direct_melodic" && m.is_cross
   );
@@ -100,15 +124,16 @@ function renderCorpusStrip(motifs) {
 
   let dots = "";
   directCrosses.forEach((m, idx) => {
-    const r = m.phi.bars.center_ratio;
+    const r = m.phi[basis].center_ratio;
     const cx = xOf(r).toFixed(1);
     const cy = (24 + ((idx * 11) % 24)).toFixed(1);
     const isSelected = m.id === SELECTED_ID;
     const radius = isSelected ? 6.5 : 4.2;
-    const fill = isSelected ? "#ffffff" : "#f87171";
+    const fill = isSelected ? "#ffffff" : m.source_format === "kern_score" ? "#34d399" : "#f87171";
     const stroke = isSelected ? "#f3c65f" : "#231f1b";
     const sw = isSelected ? 2.5 : 1;
-    const tip = `${m.bwv} ${m.title} — bar ${m.center_bar}/${m.total_bars} (${(r * 100).toFixed(1)}%)`;
+    const barDisp = basis === "notated_bars" ? `${m.notated_center_bar}/${m.notated_total_bars}` : `${m.center_bar}/${m.total_bars}`;
+    const tip = `${m.bwv} ${m.title} — bar ${barDisp} (${(r * 100).toFixed(1)}%)`;
     dots += `<circle class="strip-dot" data-id="${m.id}" cx="${cx}" cy="${cy}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" style="cursor:pointer"><title>${escapeHtml(tip)}</title></circle>`;
   });
 
@@ -306,7 +331,8 @@ function renderCrossGeometry(motif) {
 function renderPhiBars(motif) {
   const container = document.getElementById("phi-bars-container");
   const rows = [
-    { key: "bars", label: "Measures (Bars)" },
+    { key: "notated_bars", label: "Notated Bars (Repeats Folded)" },
+    { key: "bars", label: "Performed Bars (As Played)" },
     { key: "ticks", label: "Musical Beats / Ticks" },
     { key: "seconds", label: "Performance Time (Seconds)" },
     { key: "notes", label: "Cumulative Note Index" },
@@ -352,6 +378,7 @@ function selectMotif(id, scrollIntoView = false) {
   // Badges
   const badges = [];
   if (motif.bwv && motif.bwv !== "—") badges.push(`<span class="badge bwv">${escapeHtml(motif.bwv)}</span>`);
+  badges.push(sourceBadgeHtml(motif));
   badges.push(`<span class="badge mode">${MODE_LABELS[motif.detection_mode] || motif.detection_mode}</span>`);
   if (motif.is_cross) badges.push(`<span class="badge cross">Cruciform Cross (${motif.cross_angle_deg}°)</span>`);
   if (motif.straddles_phi_any || motif.best_phi_dist <= 0.025) {
@@ -359,8 +386,12 @@ function selectMotif(id, scrollIntoView = false) {
   }
   document.getElementById("insp-badges").innerHTML = badges.join("");
   document.getElementById("insp-title").textContent = motif.title;
+  const repeatNote =
+    motif.repeats_detected > 0
+      ? `Notated bars ${motif.notated_start_bar}–${motif.notated_end_bar} of ${motif.notated_total_bars} (performed MIDI: ${motif.start_bar}–${motif.end_bar} of ${motif.total_bars}, ${motif.folded_repeat_bar_count} repeat bars folded)`
+      : `Bars ${motif.notated_start_bar}–${motif.notated_end_bar} of ${motif.notated_total_bars}`;
   document.getElementById("insp-meta").textContent =
-    `Bars ${motif.start_bar}–${motif.end_bar} of ${motif.total_bars} · Notes: ${motif.note_names.join(" – ")} · File: ${motif.file}`;
+    `${repeatNote} · Notes: ${motif.note_names.join(" – ")} · File: ${motif.file}`;
 
   renderVexFlow(motif);
   renderCrossGeometry(motif);
@@ -402,11 +433,11 @@ function renderDoubleCrosses() {
           <div class="inspector-badges">
             <span class="badge bwv">${escapeHtml(dc.bwv)}</span>
             <span class="badge cross">Area ${dc.area_ratio_L_over_S}× · Time ${dc.time_ratio_L_over_S}×</span>
-            ${dc.best_bar_phi_dist <= 0.025 ? `<span class="badge phi">Near Φ (Δ ${(dc.best_bar_phi_dist * 100).toFixed(2)}%)</span>` : ""}
+            ${dc.best_bar_phi_dist <= 0.025 ? `<span class="badge phi">Performed Φ Δ ${(dc.best_bar_phi_dist * 100).toFixed(2)}%</span>` : ""}
           </div>
-          <h3>${escapeHtml(dc.title)} (Pair #${idx + 1})</h3>
-          <p class="dc-detail"><strong>Larger Cross:</strong> <span class="mono">${dc.large_notes}</span> at bars ${dc.large_bars} (${(dc.large_bar_ratio * 100).toFixed(1)}% of piece)</p>
-          <p class="dc-detail"><strong>Smaller Cross:</strong> <span class="mono">${dc.small_notes}</span> at bars ${dc.small_bars} (${(dc.small_bar_ratio * 100).toFixed(1)}% of piece)</p>
+          <h3>${escapeHtml(dc.title)} (Repeat-Deduplicated Pair #${idx + 1})</h3>
+          <p class="dc-detail"><strong>Larger Cross:</strong> <span class="mono">${dc.large_notes}</span> at notated bars ${dc.large_notated_bars}/${dc.notated_total_bars} (${(dc.large_notated_ratio * 100).toFixed(1)}% · performed ${(dc.large_bar_ratio * 100).toFixed(1)}%)</p>
+          <p class="dc-detail"><strong>Smaller Cross:</strong> <span class="mono">${dc.small_notes}</span> at notated bars ${dc.small_notated_bars}/${dc.notated_total_bars} (${(dc.small_notated_ratio * 100).toFixed(1)}% · performed ${(dc.small_bar_ratio * 100).toFixed(1)}%)</p>
           <div class="dc-actions">
             ${lMotif ? `<button class="btn btn-secondary" data-jump="${lMotif.id}">Inspect Larger Cross</button>` : ""}
             ${sMotif ? `<button class="btn btn-primary" data-jump="${sMotif.id}">Inspect Smaller Cross</button>` : ""}
@@ -425,15 +456,21 @@ function renderDoubleCrosses() {
 
 function renderTable() {
   const q = document.getElementById("search-input").value.trim().toLowerCase();
+  const basis = getBasis();
+  const source = document.getElementById("source-filter").value;
   const mode = document.getElementById("mode-filter").value;
   const sortBy = document.getElementById("sort-select").value;
   const crossOnly = document.getElementById("chk-cross").checked;
   const phiOnly = document.getElementById("chk-phi").checked;
 
+  const thBars = document.getElementById("th-bars");
+  if (thBars) thBars.textContent = basis === "notated_bars" ? "Notated Bars" : "Performed Bars";
+
   let rows = DATA.motifs.filter((m) => {
+    if (source !== "all" && m.source_format !== source) return false;
     if (mode !== "all" && m.detection_mode !== mode) return false;
     if (crossOnly && !m.is_cross) return false;
-    if (phiOnly && m.phi.bars.min_phi_dist > 0.05 && m.best_phi_dist > 0.05) return false;
+    if (phiOnly && m.phi[basis].min_phi_dist > 0.05 && m.best_phi_dist > 0.05) return false;
     if (q) {
       const hay = `${m.bwv} ${m.title} ${m.file} ${m.note_names.join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -442,7 +479,7 @@ function renderTable() {
   });
 
   rows.sort((a, b) => {
-    if (sortBy === "phi_bars") return a.phi.bars.min_phi_dist - b.phi.bars.min_phi_dist;
+    if (sortBy === "phi_bars") return a.phi[basis].min_phi_dist - b.phi[basis].min_phi_dist;
     if (sortBy === "phi_any") return a.best_phi_dist - b.best_phi_dist;
     if (sortBy === "angle") return b.cross_angle_deg - a.cross_angle_deg;
     return a.title.localeCompare(b.title);
@@ -452,18 +489,23 @@ function renderTable() {
   const tbody = document.getElementById("motif-tbody");
   tbody.innerHTML = rows
     .map((m) => {
-      const pb = m.phi.bars;
+      const pb = m.phi[basis];
       const isSelected = m.id === SELECTED_ID;
       const barPhiClass = pb.min_phi_dist <= 0.025 || pb.straddles_phi_major || pb.straddles_phi_minor ? "phi-hit" : "";
       const bestPhiClass = m.best_phi_dist <= 0.015 ? "phi-hit" : "";
+      const barRange =
+        basis === "notated_bars"
+          ? `${m.notated_start_bar.toFixed(1)}–${m.notated_end_bar.toFixed(1)} / ${m.notated_total_bars.toFixed(0)}`
+          : `${m.start_bar.toFixed(1)}–${m.end_bar.toFixed(1)} / ${m.total_bars.toFixed(0)}`;
       return `
         <tr data-id="${m.id}" class="${isSelected ? "selected" : ""}">
           <td class="mono"><strong>${escapeHtml(m.bwv)}</strong></td>
+          <td>${sourceBadgeHtml(m)}</td>
           <td>${escapeHtml(m.title)}</td>
           <td>${MODE_LABELS[m.detection_mode] || m.detection_mode}</td>
           <td class="mono">${m.note_names.join("–")}</td>
           <td>${m.is_cross ? `${m.cross_angle_deg}°` : "No"}</td>
-          <td class="mono">${m.start_bar.toFixed(1)}–${m.end_bar.toFixed(1)} / ${m.total_bars.toFixed(0)}</td>
+          <td class="mono">${barRange}</td>
           <td class="mono">${(pb.center_ratio * 100).toFixed(2)}%</td>
           <td class="mono ${barPhiClass}">${(pb.min_phi_dist * 100).toFixed(2)}%${pb.straddles_phi_major || pb.straddles_phi_minor ? " ★" : ""}</td>
           <td class="mono ${bestPhiClass}">${(m.best_phi_dist * 100).toFixed(2)}%</td>
@@ -477,6 +519,8 @@ function renderTable() {
       selectMotif(Number(tr.getAttribute("data-id")), true);
     });
   });
+
+  renderCorpusStrip(DATA.motifs);
 }
 
 function escapeHtml(s) {
@@ -495,19 +539,19 @@ async function init() {
   const cnt = DATA.summary.counts;
   const st = DATA.summary.phi_statistics_direct_BACH_crosses;
 
-  document.getElementById("kpi-works").textContent = c.unique_works_analyzed.toLocaleString();
+  document.getElementById("kpi-works").textContent = `${c.total_works_analyzed.toLocaleString()} (${c.kern_score_works_analyzed} **kern)`;
   document.getElementById("kpi-crosses").textContent = `${cnt.total_direct_BACH_crosses} (${cnt.works_with_direct_BACH_cross} works)`;
-  document.getElementById("kpi-phi").textContent = cnt.works_with_direct_BACH_cross_exact_on_phi;
+  document.getElementById("kpi-phi").textContent = cnt.works_with_direct_BACH_cross_exact_on_notated_phi;
   document.getElementById("kpi-double").textContent = cnt.total_double_cross_pairs;
 
   document.getElementById("corpus-stat-note").textContent =
-    `Corpus Φ test (direct melodic crosses): ${st["within_5pct_of_phi_bars"]}/${st.n} (${((100 * st["within_5pct_of_phi_bars"]) / st.n).toFixed(1)}%) fall within ±5% of 38.2% or 61.8% by bar count (uniform chance = 20.0%). Individual highlights appear below.`;
+    `Corpus Φ test (notated / repeat-folded bars, ${c.total_repeated_bars_folded.toLocaleString()} repeated MIDI bars folded): ${st["within_5pct_notated_bars"]}/${st.n} (${((100 * st["within_5pct_notated_bars"]) / st.n).toFixed(1)}%) fall within ±5% of 38.2% or 61.8% (uniform chance = 20.0%). Green dots = Humdrum **kern scores; red dots = MIDI.`;
 
   renderDoubleCrosses();
   renderTable();
 
   // Bind controls
-  ["search-input", "mode-filter", "sort-select", "chk-cross", "chk-phi"].forEach((id) => {
+  ["search-input", "basis-select", "source-filter", "mode-filter", "sort-select", "chk-cross", "chk-phi"].forEach((id) => {
     document.getElementById(id).addEventListener("input", renderTable);
     document.getElementById(id).addEventListener("change", renderTable);
   });

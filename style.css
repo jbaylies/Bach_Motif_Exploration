@@ -223,6 +223,8 @@ section {
 .badge.cross { background: var(--crimson-soft); color: var(--crimson); border-color: #fecaca; }
 .badge.phi { background: var(--gold-soft); color: #8c5c00; border-color: #f3d58d; }
 .badge.mode { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.badge.score { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.badge.folded { background: #fffbeb; color: #92400e; border-color: #fde68a; }
 
 .inspector-actions {
   display: flex;

@@ -12,11 +12,11 @@
     <div class="container">
       <div class="hero-top">
         <div>
-          <p class="eyebrow">Symbolic MIDI Analysis · 704 Unique J.S. Bach Works</p>
+          <p class="eyebrow">Symbolic Analysis · 704 Repeat-Folded MIDI + 417 Humdrum **kern Scores</p>
           <h1>The <span class="accent-crimson">B–A–C–H</span> Motif, Cross Geometry &amp; <span class="accent-gold">Golden Ratio (Φ)</span></h1>
           <p class="subtitle">
             In German notation, <strong>B</strong> = B♭ and <strong>H</strong> = B♮, letting Johann Sebastian Bach sign his name as a four-note cruciform melody (<strong>B♭ – A – C – B♮</strong>).
-            Explore every occurrence found across 2.04M MIDI notes with live <strong>VexFlow</strong> notation, 2D pitch–time cross geometry, and Φ placement.
+            Explore every occurrence across 1,121 works with <strong>automated MIDI repeat-folding</strong>, <strong>score-verified Humdrum <code>**kern</code></strong> barlines &amp; enharmonic spellings, live <strong>VexFlow</strong> notation, and Web Audio playback.
           </p>
         </div>
         <a class="repo-link" href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">
@@ -45,7 +45,7 @@
 
       <div class="corpus-strip-card">
         <div class="strip-header">
-          <span class="strip-title">Corpus-Wide Position of All Direct B–A–C–H Crosses (Normalized Bar Position, 0% → 100%)</span>
+          <span class="strip-title" id="strip-title">Corpus-Wide Position of All Direct B–A–C–H Crosses (Notated / Repeat-Folded Bars, 0% → 100%)</span>
           <span class="strip-legend">
             <span class="dot-legend crimson"></span> Motif (click any dot to inspect)
             <span class="dot-legend gold"></span> Φ points (38.2% &amp; 61.8%)
@@ -92,7 +92,7 @@
 
         <div class="viz-card">
           <div class="panel-label">
-            <span>Golden Ratio (Φ) Placement Across 4 Measurements</span>
+            <span>Golden Ratio (Φ) Placement Across 5 Measurements</span>
             <span class="muted">1 − φ⁻¹ = 0.382 · φ⁻¹ = 0.618</span>
           </div>
           <div id="phi-bars-container" class="phi-bars-box"></div>
@@ -117,6 +117,15 @@
 
       <div class="controls-bar">
         <input type="search" id="search-input" placeholder="Search by BWV, title, file, or notes..." />
+        <select id="basis-select" title="Choose between repeat-folded notated bar counts or raw performed MIDI bar counts">
+          <option value="notated_bars" selected>Bar Basis: Notated (Repeats Folded)</option>
+          <option value="bars">Bar Basis: Performed (Raw MIDI)</option>
+        </select>
+        <select id="source-filter">
+          <option value="all" selected>All Sources (Score + MIDI)</option>
+          <option value="kern_score">Humdrum **kern Scores Only</option>
+          <option value="midi">MIDI Only</option>
+        </select>
         <select id="mode-filter">
           <option value="all">All Detection Modes</option>
           <option value="direct_melodic" selected>Direct Melodic Only</option>
@@ -124,7 +133,7 @@
           <option value="structural_downbeat">Structural Downbeat</option>
         </select>
         <select id="sort-select">
-          <option value="phi_bars">Sort: Closest to Φ (Bars)</option>
+          <option value="phi_bars">Sort: Closest to Φ (Selected Basis)</option>
           <option value="phi_any">Sort: Closest to Φ (Any Metric)</option>
           <option value="angle">Sort: Most Upright Cross (°)</option>
           <option value="title">Sort: Work Title</option>
@@ -142,11 +151,12 @@
           <thead>
             <tr>
               <th>BWV</th>
+              <th>Source</th>
               <th>Work</th>
               <th>Mode</th>
               <th>Notes</th>
               <th>Cross</th>
-              <th>Bars</th>
+              <th id="th-bars">Notated Bars</th>
               <th>Bar Ratio</th>
               <th>Φ Dist (Bars)</th>
               <th>Best Φ Dist</th>
