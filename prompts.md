@@ -16,3 +16,7 @@ I give you permission to `gh repo create jbaylies/Bach_Motif_Exploration --publi
 Also, please create a static site on a gh-pages branch that allows humans to easily explore the results.
 
 It would be very cool if the gh-pages branch could somehow display portions of the sheet music, perhaps using https://www.vexflow.com/ ? Or a different framework of your choosing. I'm not sure if the MIDI would translate perfectly to vexflow, but it may be good enough.
+
+--------------------
+
+Ahh, I think the MIDI causes issues in this analysis because it does not tell you where the repeats are, which makes it seem like the pieces have more bars than they really do. Is that the case? Could you propose a solution?
