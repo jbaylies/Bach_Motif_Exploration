@@ -431,6 +431,7 @@ function selectMotif(id, scrollIntoView = false) {
   badges.push(sourceBadgeHtml(motif));
   badges.push(`<span class="badge mode">${MODE_LABELS[motif.detection_mode] || motif.detection_mode}</span>`);
   if (motif.motif_type === "HCAB_retrograde") badges.push(`<span class="badge">Retrograde H–C–A–B</span>`);
+  if (motif.motif_type === "BACH_X_cross") badges.push(`<span class="badge">X-Cross (B↔C × H↔A)</span>`);
   if (motif.is_cross) badges.push(`<span class="badge cross">Cruciform Cross (${motif.cross_angle_deg}°)</span>`);
   if (motif.straddles_phi_any || motif.best_phi_dist <= 0.025) {
     badges.push(`<span class="badge phi">On / Very Near Φ</span>`);
@@ -461,11 +462,20 @@ function selectMotif(id, scrollIntoView = false) {
 
 function renderDoubleCrosses() {
   const grid = document.getElementById("double-cross-grid");
-  const dcs = DATA.double_crosses || [];
-  if (!dcs.length) {
+  const allDcs = DATA.double_crosses || [];
+  if (!allDcs.length) {
     document.getElementById("double-cross-section").style.display = "none";
     return;
   }
+  // Show top 12 unique double-crosses sorted by strictly_nested + closest to notated Phi
+  const dcs = [...allDcs]
+    .sort((a, b) => {
+      const ra = a.relation === "strictly_nested" ? 0 : a.relation === "overlapping" ? 1 : 2;
+      const rb = b.relation === "strictly_nested" ? 0 : b.relation === "overlapping" ? 1 : 2;
+      if (ra !== rb) return ra - rb;
+      return a.best_notated_phi_dist - b.best_notated_phi_dist;
+    })
+    .slice(0, 12);
 
   grid.innerHTML = dcs
     .map((dc, idx) => {
