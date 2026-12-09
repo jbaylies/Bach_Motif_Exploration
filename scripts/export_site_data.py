@@ -44,6 +44,8 @@ VEX_SPELLINGS = {
 }
 
 PRETTY_TITLES = {
+    "data/midi/bachcentral/wtcbkii/prelude7.mid": ("BWV 876", "Well-Tempered Clavier Book II — Prelude No. 7 in E♭ major"),
+    "data/midi/bachcentral/wtcbkii/fugue7.mid": ("BWV 876", "Well-Tempered Clavier Book II — Fugue No. 7 in E♭ major"),
     "data/midi/jsbach_net/goldbergvariations/988-v30.mid": ("BWV 988", "Goldberg Variations — Variation 30 (Quodlibet)"),
     "data/midi/jsbach_net/goldbergvariations/bwv988x/988-v30.mid": ("BWV 988", "Goldberg Variations — Variation 30 (Quodlibet)"),
     "data/midi/jsbach_net/organ/bwv537.mid": ("BWV 537", "Fantasia and Fugue in C minor for Organ"),
@@ -251,7 +253,11 @@ def extract_grand_staff_excerpt(song, motif: Dict) -> Dict:
     e_tick = motif["end_tick"]
     motif_pitches = motif["geometry"]["pitches"]
     mtype = motif["motif_type"]
-    letters = ["B", "A", "C", "H"] if mtype == "BACH" else ["H", "C", "A", "B"]
+    letters = (
+        ["B", "A", "C", "H"]
+        if mtype == "BACH"
+        else (["B", "H", "A", "C"] if mtype == "BACH_X_cross" else ["H", "C", "A", "B"])
+    )
 
     # Window: 2 beats before start to 2 beats after end
     w_start = max(0, s_tick - int(2.0 * tpb))
@@ -399,7 +405,11 @@ def main():
             )
             g = m["geometry"]
             p = m["phi"]
-            letters_seq = ["B", "A", "C", "H"] if m["motif_type"] == "BACH" else ["H", "C", "A", "B"]
+            letters_seq = (
+                ["B", "A", "C", "H"]
+                if m["motif_type"] == "BACH"
+                else (["B", "H", "A", "C"] if m["motif_type"] == "BACH_X_cross" else ["H", "C", "A", "B"])
+            )
             best_phi_dist = min(
                 p["notated_bars"]["min_phi_dist"],
                 p["bars"]["min_phi_dist"],
