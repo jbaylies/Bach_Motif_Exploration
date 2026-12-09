@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bach Motif Explorer — B–A–C–H, Cross Geometry &amp; Golden Ratio</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div>
+          <p class="eyebrow">Symbolic MIDI Analysis · 704 Unique J.S. Bach Works</p>
+          <h1>The <span class="accent-crimson">B–A–C–H</span> Motif, Cross Geometry &amp; <span class="accent-gold">Golden Ratio (Φ)</span></h1>
+          <p class="subtitle">
+            In German notation, <strong>B</strong> = B♭ and <strong>H</strong> = B♮, letting Johann Sebastian Bach sign his name as a four-note cruciform melody (<strong>B♭ – A – C – B♮</strong>).
+            Explore every occurrence found across 2.04M MIDI notes with live <strong>VexFlow</strong> notation, 2D pitch–time cross geometry, and Φ placement.
+          </p>
+        </div>
+        <a class="repo-link" href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">
+          View on GitHub ↗
+        </a>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-works">—</div>
+          <div class="kpi-label">Unique Works Analyzed</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-crosses">—</div>
+          <div class="kpi-label">Direct B–A–C–H Crosses</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-phi">—</div>
+          <div class="kpi-label">Works with Cross On Φ</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-double">—</div>
+          <div class="kpi-label">Double Crosses (Big/Small)</div>
+        </div>
+      </div>
+
+      <div class="corpus-strip-card">
+        <div class="strip-header">
+          <span class="strip-title">Corpus-Wide Position of All Direct B–A–C–H Crosses (Normalized Bar Position, 0% → 100%)</span>
+          <span class="strip-legend">
+            <span class="dot-legend crimson"></span> Motif (click any dot to inspect)
+            <span class="dot-legend gold"></span> Φ points (38.2% &amp; 61.8%)
+          </span>
+        </div>
+        <div id="corpus-strip-svg"></div>
+        <p class="strip-note" id="corpus-stat-note"></p>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Spotlight Inspector -->
+    <section class="inspector-section" id="inspector">
+      <div class="inspector-header">
+        <div>
+          <div class="inspector-badges" id="insp-badges"></div>
+          <h2 id="insp-title">Select a motif below to inspect</h2>
+          <p class="insp-meta" id="insp-meta"></p>
+        </div>
+        <div class="inspector-actions">
+          <button id="btn-play" class="btn btn-primary" type="button">▶ Play Excerpt</button>
+          <button id="btn-play-motif" class="btn btn-secondary" type="button">♪ Play B–A–C–H Only</button>
+        </div>
+      </div>
+
+      <div class="score-panel">
+        <div class="panel-label">
+          <span>Sheet Music Excerpt (Rendered from MIDI via VexFlow — <strong class="accent-crimson">Crimson = B–A–C–H</strong>)</span>
+          <span id="score-caption" class="muted"></span>
+        </div>
+        <div id="vexflow-container" class="vexflow-box"></div>
+      </div>
+
+      <div class="viz-two-col">
+        <div class="viz-card">
+          <div class="panel-label">
+            <span>2D Pitch–Time Cross Geometry</span>
+            <span id="cross-caption" class="muted"></span>
+          </div>
+          <div id="cross-svg-container" class="cross-svg-box"></div>
+          <div class="geom-stats" id="geom-stats"></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="panel-label">
+            <span>Golden Ratio (Φ) Placement Across 4 Measurements</span>
+            <span class="muted">1 − φ⁻¹ = 0.382 · φ⁻¹ = 0.618</span>
+          </div>
+          <div id="phi-bars-container" class="phi-bars-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Double Cross Showcase -->
+    <section class="double-cross-section" id="double-cross-section">
+      <div class="section-header">
+        <h2>Double Crosses — Larger Cross Paired with Smaller Cross</h2>
+        <p class="muted">Compositions where Bach spells B–A–C–H twice at different scales (augmentation over diminution) in close proximity.</p>
+      </div>
+      <div class="double-cross-grid" id="double-cross-grid"></div>
+    </section>
+
+    <!-- Filterable Explorer Table -->
+    <section class="explorer-section">
+      <div class="section-header">
+        <h2>All Detected B–A–C–H Motifs (<span id="shown-count">0</span>)</h2>
+      </div>
+
+      <div class="controls-bar">
+        <input type="search" id="search-input" placeholder="Search by BWV, title, file, or notes..." />
+        <select id="mode-filter">
+          <option value="all">All Detection Modes</option>
+          <option value="direct_melodic" selected>Direct Melodic Only</option>
+          <option value="salient_long_note">Salient Long-Note</option>
+          <option value="structural_downbeat">Structural Downbeat</option>
+        </select>
+        <select id="sort-select">
+          <option value="phi_bars">Sort: Closest to Φ (Bars)</option>
+          <option value="phi_any">Sort: Closest to Φ (Any Metric)</option>
+          <option value="angle">Sort: Most Upright Cross (°)</option>
+          <option value="title">Sort: Work Title</option>
+        </select>
+        <label class="checkbox-pill">
+          <input type="checkbox" id="chk-cross" checked /> Crosses only
+        </label>
+        <label class="checkbox-pill">
+          <input type="checkbox" id="chk-phi" /> Near/On Φ (≤5%)
+        </label>
+      </div>
+
+      <div class="table-wrap">
+        <table class="motif-table">
+          <thead>
+            <tr>
+              <th>BWV</th>
+              <th>Work</th>
+              <th>Mode</th>
+              <th>Notes</th>
+              <th>Cross</th>
+              <th>Bars</th>
+              <th>Bar Ratio</th>
+              <th>Φ Dist (Bars)</th>
+              <th>Best Φ Dist</th>
+            </tr>
+          </thead>
+          <tbody id="motif-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>
+        Generated from <a href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">jbaylies/Bach_Motif_Exploration</a>.
+        MIDI corpus sourced from Bach Central &amp; Dave's J.S. Bach Page. Notation rendered client-side with <a href="https://www.vexflow.com/" target="_blank" rel="noopener">VexFlow</a>.
+      </p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
