@@ -1,0 +1,7 @@
+{
+  "name": "bach-excerpt-engraving",
+  "private": true,
+  "devDependencies": {
+    "verovio": "6.4.1"
+  }
+}

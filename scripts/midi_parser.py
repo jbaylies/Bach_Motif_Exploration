@@ -39,6 +39,7 @@ class MidiSong:
     tempos: List[Tuple[int, int]] = field(default_factory=list)  # (tick, us_per_beat)
     time_sigs: List[Tuple[int, int, int]] = field(default_factory=list)  # (tick, num, den)
     track_names: List[str] = field(default_factory=list)
+    key_sigs: List[Tuple[int, int]] = field(default_factory=list)  # tick, signed fifths
 
     def _build_tempo_segments(self):
         tempos = sorted(self.tempos, key=lambda x: x[0])
@@ -202,6 +203,10 @@ def parse_midi(path: str | Path) -> MidiSong:
                     num = meta_data[0]
                     den = 1 << meta_data[1]
                     song.time_sigs.append((tick, num, den))
+                elif meta_type == 0x59 and len(meta_data) == 2:
+                    fifths = int.from_bytes(meta_data[:1], "big", signed=True)
+                    if -7 <= fifths <= 7:
+                        song.key_sigs.append((tick, fifths))
                 elif meta_type == 0x03:
                     try:
                         track_name = meta_data.decode("latin-1", errors="ignore").strip()

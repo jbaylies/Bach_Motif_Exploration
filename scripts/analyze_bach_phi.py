@@ -872,8 +872,10 @@ def detect_grand_staff_crosses(
     return results
 
 
-def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dict]:
-    song = parse_kern(path) if source_format == "kern_score" else parse_midi(path)
+def analyze_song(path: Path, base_dir: Path, source_format: str, *,
+                 song: Optional[MidiSong] = None, include_events: bool = False) -> Optional[Dict]:
+    if song is None:
+        song = parse_kern(path) if source_format == "kern_score" else parse_midi(path)
     if len(song.notes) < 4:
         return None
 
@@ -1015,6 +1017,10 @@ def analyze_song(path: Path, base_dir: Path, source_format: str) -> Optional[Dic
                 },
             }
         )
+        # The score exporter needs the exact occurrences, including repeated pitches
+        # and simultaneous voices. Keep these objects out of the JSON reports.
+        if include_events:
+            motifs[-1]["events"] = notes4
 
     for v_label, v_notes in voices:
         for hit in find_motifs_in_stream(v_notes, BACH_PCS, max_gap_beats=8.0, ticks_per_beat=song.ticks_per_beat):

@@ -7,8 +7,7 @@ An automated symbolic music analysis of **1,121 J.S. Bach works** — **704 uniq
 3. **Enharmonic Verification**: On Humdrum `**kern` scores, verifies that Bach literally spelled `B♭–A–C–B♮` (not enharmonic coincidences like `A♯–A–C–B`).
 4. **Double Crosses**: Compositions where Bach spells his name twice with a **larger cross** over/paired with a **smaller cross** (deduplicated across repeated sections).
 
-> **Interactive Explorer**: Browse all detected motifs with live **VexFlow** sheet music excerpts, a **Notated vs. Performed Bars** toggle, 2D cross geometry diagrams, $\Phi$ timelines, and Web Audio playback:  
-> **https://jbaylies.github.io/Bach_Motif_Exploration/**
+> [**Open the interactive explorer**](https://jbaylies.github.io/Bach_Motif_Exploration/) to browse the motifs with Verovio sheet music, Web Audio playback, cross geometry diagrams, Φ timelines and a toggle between notated and performed bars.
 
 ---
 
@@ -28,7 +27,7 @@ An automated symbolic music analysis of **1,121 J.S. Bach works** — **704 uniq
 
 ## Reproducing Locally
 
-All scripts use only the Python 3 standard library:
+The analysis uses the Python 3 standard library. Building the explorer also requires Node.js and npm for [Verovio](https://www.verovio.org/).
 
 ```bash
 # 1. Download Bach MIDI archives (~876 MIDI files) and Humdrum **kern scores (417 .krn files)
@@ -38,6 +37,17 @@ python3 scripts/download_bach_kern.py
 # 2. Run the unified repeat-folded MIDI + **kern score analysis
 python3 scripts/analyze_bach_phi.py
 
-# 3. Export VexFlow excerpt JSON for the interactive site
+# 3. Generate the explorer data and self-contained SVG excerpts
+npm ci
 python3 scripts/export_site_data.py
 ```
+
+### Score excerpts
+
+The exporter writes `site/data/bach_explorer_data.json` and `site/data/scores/<id>.svg`. Deploy both together to `data/` on `gh-pages`, which holds the HTML, JavaScript and CSS. The browser requests one score at a time and needs no external engraving library.
+
+Each excerpt covers the measures containing the four detected attacks. The exporter builds a single melodic line or a two-staff reduction of the participating parts, with one rhythmic stream per staff. The four colored notes come directly from the detector. Playback follows the reduction, including simultaneous attacks. The geometry diagram uses the original analysis times.
+
+Humdrum excerpts use source barlines and spellings. MIDI timing, releases and enharmonic spellings are approximations. When a MIDI file lacks a time signature, the caption identifies the assumed 4/4 meter. These reductions omit independent inner voices and performance markings.
+
+Run `python3 -m unittest discover -s scripts` to check the score exporter without downloading the corpus.

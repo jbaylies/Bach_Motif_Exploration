@@ -35,6 +35,10 @@ class KernSong(MidiSong):
     spellings: Dict[Tuple[int, int, int], str] = field(default_factory=dict)
     # Bar start ticks: [(tick, bar_number)]
     bar_ticks: List[Tuple[int, int]] = field(default_factory=list)
+    # Map the analysis timeline to score time, accounting for held notes in
+    # other spines without changing the event IDs/ticks used by existing reports.
+    score_ticks: Dict[int, int] = field(default_factory=dict)
+    score_ends: Dict[Tuple[int, int, int], int] = field(default_factory=dict)
 
 
 def parse_kern_duration(token: str) -> Optional[float]:
@@ -151,7 +155,8 @@ def parse_kern(path: str | Path) -> KernSong:
     # Active tied notes: (voice_id, pitch) -> NoteEvent
     open_ties: Dict[Tuple[int, int], NoteEvent] = {}
 
-    cur_tick = 0
+    cur_tick = score_tick = 0
+    pending_ends = set()
     seen_bar_nums = set()
     max_bar_num = 0
     header_found = False
@@ -160,6 +165,7 @@ def parse_kern(path: str | Path) -> KernSong:
         if not line or line.startswith("!"):
             continue
 
+        song.score_ticks[cur_tick] = score_tick
         fields = line.split("\t")
 
         # Exclusive interpretation header (**kern, **text, etc.)
@@ -220,6 +226,10 @@ def parse_kern(path: str | Path) -> KernSong:
                     continue
                 if f.startswith('*I"'):
                     voice_names[vid] = f[3:].strip()
+                elif f.startswith("*k["):
+                    signature = (cur_tick, f.count("#") - f.count("-"))
+                    if not song.key_sigs or song.key_sigs[-1] != signature:
+                        song.key_sigs.append(signature)
                 elif f.startswith("*M"):
                     mm = METER_RE.match(f)
                     if mm:
@@ -264,6 +274,7 @@ def parse_kern(path: str | Path) -> KernSong:
                 if min_dur_ticks is None or dur_ticks < min_dur_ticks:
                     min_dur_ticks = dur_ticks
 
+                pending_ends.add(score_tick + dur_ticks)
                 parsed = parse_kern_pitch(st)
                 if parsed is None:
                     continue
@@ -275,6 +286,7 @@ def parse_kern(path: str | Path) -> KernSong:
 
                 key = (vid, pitch)
                 if (tie_cont or tie_end) and key in open_ties:
+                    ne = open_ties[key]
                     # Extend existing tied note
                     open_ties[key].end_tick = cur_tick + dur_ticks
                     if tie_end:
@@ -292,9 +304,13 @@ def parse_kern(path: str | Path) -> KernSong:
                     song.spellings[(vid, cur_tick, pitch)] = spelling
                     if tie_start:
                         open_ties[key] = ne
+                song.score_ends[(vid, ne.start_tick, pitch)] = score_tick + dur_ticks
 
         if min_dur_ticks is not None:
             cur_tick += min_dur_ticks
+            # A null token can finish sooner than every new note on this row.
+            score_tick = min(pending_ends)
+            pending_ends.remove(score_tick)
 
     song.track_names = [voice_names.get(i, f"Voice {i+1}") for i in range(next_voice_id)]
     song.notated_bar_count = max_bar_num if max_bar_num > 0 else len(seen_bar_nums)
