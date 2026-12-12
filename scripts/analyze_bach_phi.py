@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Unified J.S. Bach Symbolic Analyzer (MIDI with Repeat-Folding + Humdrum **kern Scores) for:
+Unified J.S. Bach Symbolic Analyzer (MIDI, Humdrum **kern and MusicXML) for:
 1. The B-A-C-H motif (Bb - A - C - B natural; MIDI pitch classes 10, 9, 0, 11),
    with true enharmonic spelling verification on **kern scores (Bb vs A#).
 2. Cruciform ("cross shape") geometric analysis in 2D pitch-time space.
@@ -8,13 +8,12 @@ Unified J.S. Bach Symbolic Analyzer (MIDI with Repeat-Folding + Humdrum **kern S
 4. Automated MIDI repeat-folding: detects unrolled verbatim repeat sections (binary repeats
    with 1st/2nd endings), reconstructs notated (unrepeated) bar counts, flags duplicate motifs
    occurring in repeated passes, and computes Golden Ratio (Phi) proximity in BOTH:
-     - Notated score bars (repeats folded — matches printed scores)
+     - Estimated notated bars (repeats folded)
      - Performed bars / ticks / seconds / notes (as played in MIDI)
 """
 
 import bisect
 import csv
-import hashlib
 import json
 import math
 import re
@@ -26,6 +25,10 @@ from typing import Dict, List, Optional, Set, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from midi_parser import MidiSong, NoteEvent, parse_midi
 from kern_parser import KernSong, parse_kern
+from musicxml_parser import parse_xml
+from catalogue import audit, write_csv
+
+PARSERS = {'.mid': ('midi', parse_midi), '.krn': ('kern_score', parse_kern), '.zip': ('musicxml', parse_xml)}
 
 PHI_MAJOR = (math.sqrt(5) - 1.0) / 2.0  # 0.6180339887498949
 PHI_MINOR = 1.0 - PHI_MAJOR              # 0.3819660112501051
@@ -84,7 +87,7 @@ def detect_midi_repeats(
     for L in range(max_L, 3, -1):
         i = 0
         while i <= total_bars_int - 2 * L:
-            if any(claimed[i : i + 2 * L]):
+            if not bar_similar(seq[i], seq[i + L]) or any(claimed[i : i + 2 * L]):
                 i += 1
                 continue
             # Allow 1 ending bar mismatch for L < 16, up to 2 for L >= 16
@@ -96,23 +99,23 @@ def detect_midi_repeats(
                     non_empty += 1
                 if bar_similar(seq[i + k], seq[i + L + k]):
                     matches += 1
+                elif k + 1 - matches > allowed_diff:
+                    break
             if non_empty >= max(4, L - 1) and matches >= L - allowed_diff:
-                # Confirm first bar matches (prevents shifted false positives)
-                if bar_similar(seq[i], seq[i + L]):
-                    for k in range(2 * L):
-                        claimed[i + k] = True
-                    for k in range(L):
-                        folded_bars.add(i + L + k)
-                    repeat_blocks.append(
-                        {
-                            "first_pass_bars": [i + 1, i + L],
-                            "second_pass_bars": [i + L + 1, i + 2 * L],
-                            "length_bars": L,
-                            "matched_bars": matches,
-                        }
-                    )
-                    i += 2 * L
-                    continue
+                for k in range(2 * L):
+                    claimed[i + k] = True
+                for k in range(L):
+                    folded_bars.add(i + L + k)
+                repeat_blocks.append(
+                    {
+                        "first_pass_bars": [i + 1, i + L],
+                        "second_pass_bars": [i + L + 1, i + 2 * L],
+                        "length_bars": L,
+                        "matched_bars": matches,
+                    }
+                )
+                i += 2 * L
+                continue
             i += 1
 
     repeat_blocks.sort(key=lambda r: r["first_pass_bars"][0])
@@ -487,6 +490,8 @@ def detect_double_crosses(motifs: List[Dict], song_info: Dict) -> List[Dict]:
                     "bwv": song_info["bwv"],
                     "title": song_info["title"],
                     "relation": relation,
+                    "large_index": motifs.index(large),
+                    "small_index": motifs.index(small),
                     "large_mode": large["detection_mode"],
                     "small_mode": small["detection_mode"],
                     "large_voice": large["voice"],
@@ -875,7 +880,7 @@ def detect_grand_staff_crosses(
 def analyze_song(path: Path, base_dir: Path, source_format: str, *,
                  song: Optional[MidiSong] = None, include_events: bool = False) -> Optional[Dict]:
     if song is None:
-        song = parse_kern(path) if source_format == "kern_score" else parse_midi(path)
+        song = PARSERS[path.suffix.lower()][1](path)
     if len(song.notes) < 4:
         return None
 
@@ -915,6 +920,7 @@ def analyze_song(path: Path, base_dir: Path, source_format: str, *,
 
     voices = extract_voices(song.notes, song.ticks_per_beat)
     motifs: List[Dict] = []
+    event_ids = {id(n): i for i,n in enumerate(song.notes)}
     seen_motif_keys = set()
 
     def record_hit(
@@ -988,6 +994,7 @@ def analyze_song(path: Path, base_dir: Path, source_format: str, *,
 
         motifs.append(
             {
+                "event_ids": [event_ids[id(n)] for n in notes4],
                 "signature_key": f"{motif_type}:{detection_mode}:{s_tick}:{e_tick}:{geom['pitches']}",
                 "motif_type": motif_type,
                 "detection_mode": detection_mode,
@@ -1076,76 +1083,84 @@ def analyze_song(path: Path, base_dir: Path, source_format: str, *,
     return song_info
 
 
+def work_statistics(coverage, songs):
+    """Join movement timelines after detection. Retain zero-hit BWVs in the denominator."""
+    groups = defaultdict(list)
+    for song in songs:
+        groups[song['bwv']].append(song)
+    rows = []
+    for entry in coverage:
+        parts = groups[entry['bwv']]
+        if not parts:
+            continue
+        complete = entry['status'] == 'complete set'
+        length = sum(p['notated_total_bars'] for p in parts)
+        offset = direct = crosses = near = 0
+        for part in parts:
+            for m in part['motifs']:
+                if complete:
+                    local = m['phi']['notated_bars']
+                    values = [offset + local[k+'_ratio']*part['notated_total_bars'] for k in ('start','center','end')]
+                    m['phi']['work_bars'] = compute_phi_metrics(*values, length)
+                if (m['motif_type'] == 'BACH' and m['detection_mode'] == 'direct_melodic'
+                        and not m['in_repeated_pass'] and m['enharmonic_verified'] is not False):
+                    direct += 1
+                    if m['geometry']['is_cross']:
+                        crosses += 1
+                        near += int(complete and m['phi']['work_bars']['min_phi_dist'] <= .05)
+            offset += part['notated_total_bars']
+        rows.append(dict(bwv=entry['bwv'],title=entry['title'],status=entry['status'],files=len(parts),
+                         selected_bars=round(length,2),direct=direct,crosses=crosses,
+                         work_crosses_within_5pct=near if complete else '',
+                         double_crosses=sum(len(p['double_crosses']) for p in parts)))
+    full = [r for r in rows if r['status']=='complete set']
+    return rows, dict(works=len(full),works_with_cross=sum(r['crosses']>0 for r in full),
+                      works_with_near_cross=sum(r['work_crosses_within_5pct']>0 for r in full),
+                      crosses=sum(r['crosses'] for r in full),
+                      near_crosses=sum(r['work_crosses_within_5pct'] for r in full))
+
+
 def main():
     base_dir = Path(__file__).resolve().parent.parent
-    midi_dir = base_dir / "data" / "midi"
-    kern_dir = base_dir / "data" / "kern"
     results_dir = base_dir / "results"
-    results_dir.mkdir(parents=True, exist_ok=True)
-
-    # 1. Deduplicate MIDI files
-    all_midis = sorted(
-        p for p in midi_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".mid", ".midi")
-    )
-    unique_midis = []
-    seen_hashes = {}
-    dup_count = 0
-    for f in all_midis:
-        h = hashlib.md5(f.read_bytes()).hexdigest()
-        if h in seen_hashes:
-            dup_count += 1
-        else:
-            seen_hashes[h] = str(f.relative_to(base_dir))
-            unique_midis.append(f)
-
-    # 2. Collect Humdrum **kern score files
-    all_kerns = sorted(p for p in kern_dir.rglob("*.krn") if p.is_file()) if kern_dir.exists() else []
-
-    print(
-        f"Corpus: {len(unique_midis)} unique MIDI works ({dup_count} duplicates skipped) "
-        f"+ {len(all_kerns)} Humdrum **kern score files = {len(unique_midis) + len(all_kerns)} total works."
-    )
-
+    coverage, chosen, inventory = audit()
     all_songs = []
-    errors = []
-
-    for idx, f in enumerate(unique_midis, 1):
-        try:
-            res = analyze_song(f, base_dir, "midi")
-            if res is not None:
-                all_songs.append(res)
-        except Exception as e:
-            errors.append((str(f), str(e)))
-        if idx % 250 == 0 or idx == len(unique_midis):
-            print(f"  Analyzed {idx}/{len(unique_midis)} MIDI works...")
-
-    for idx, f in enumerate(all_kerns, 1):
-        try:
-            res = analyze_song(f, base_dir, "kern_score")
-            if res is not None:
-                all_songs.append(res)
-        except Exception as e:
-            errors.append((str(f), str(e)))
-        if idx % 200 == 0 or idx == len(all_kerns):
-            print(f"  Analyzed {idx}/{len(all_kerns)} **kern score works...")
-
+    for i, row in enumerate(chosen, 1):
+        path = base_dir / row['file']
+        fmt = PARSERS[path.suffix.lower()][0]
+        info = analyze_song(path, base_dir, fmt)
+        if info is None:
+            raise ValueError(f'Too few notes in {path}')
+        meta = coverage[row['bwv']-1]
+        section = row['movement']
+        title = meta['title'] or meta['bwv']
+        if section!='whole':
+            title += ' · ' + section
+        info.update(bwv=meta['bwv'], title=title, movement=section, sha256=row['sha256'])
+        for pair in info['double_crosses']:
+            pair.update(bwv=info['bwv'], title=title)
+        all_songs.append(info)
+        if i % 100 == 0:
+            print(f"Analyzed {i}/{len(chosen)} files", flush=True)
+    works, work_phi = work_statistics(coverage,all_songs)
+    write_csv(results_dir/'work_statistics.csv', works)
     # Aggregate statistics (separating unique notated occurrences from folded repeat duplicates)
     midi_with_repeats = sum(1 for s in all_songs if s["source_format"] == "midi" and s["repeats_detected"] > 0)
     total_folded_bars = sum(s["folded_repeat_bar_count"] for s in all_songs)
 
     direct_bach_unique = []
     direct_bach_repeat_dups = 0
-    kern_enharmonic_false_pos = 0
+    score_enharmonic_false_pos = 0
     salient_bach = []
     structural_bach = []
     grand_staff_crosses = []
     hcab_hits = []
     all_double_crosses = []
 
-    songs_with_direct_bach = 0
-    songs_with_bach_cross = 0
-    songs_with_bach_cross_on_notated_phi = 0
-    songs_with_double_cross = 0
+    songs_with_direct_bach = set()
+    songs_with_bach_cross = set()
+    songs_with_bach_cross_on_notated_phi = set()
+    songs_with_double_cross = set()
 
     for s in all_songs:
         s_direct = []
@@ -1155,7 +1170,7 @@ def main():
                     direct_bach_repeat_dups += 1
                     continue
                 if m["enharmonic_verified"] is False:
-                    kern_enharmonic_false_pos += 1
+                    score_enharmonic_false_pos += 1
                     continue
                 s_direct.append(m)
             elif m["motif_type"] == "BACH" and m["detection_mode"] == "salient_long_note":
@@ -1172,16 +1187,16 @@ def main():
                     hcab_hits.append((s, m))
 
         if s_direct:
-            songs_with_direct_bach += 1
+            songs_with_direct_bach.add(s["bwv"])
         if any(m["geometry"]["is_cross"] for m in s_direct):
-            songs_with_bach_cross += 1
+            songs_with_bach_cross.add(s["bwv"])
         if any(
             m["geometry"]["is_cross"] and m["phi"]["notated_bars"]["tier"] == "exact_on_phi"
             for m in s_direct
         ):
-            songs_with_bach_cross_on_notated_phi += 1
+            songs_with_bach_cross_on_notated_phi.add(s["bwv"])
         if s["double_crosses"]:
-            songs_with_double_cross += 1
+            songs_with_double_cross.add(s["bwv"])
 
         for m in s_direct:
             direct_bach_unique.append((s, m))
@@ -1203,23 +1218,28 @@ def main():
     within_5pct_perf = sum(1 for _, m in cross_direct if m["phi"]["bars"]["min_phi_dist"] <= 0.05)
 
     summary = {
+        "work_phi": work_phi,
         "corpus": {
-            "total_midi_files_found": len(all_midis),
-            "unique_midi_works_analyzed": len(unique_midis),
-            "kern_score_works_analyzed": len(all_kerns),
-            "total_works_analyzed": len(all_songs),
-            "duplicates_skipped": dup_count,
-            "midi_works_with_repeats_folded": midi_with_repeats,
+            "catalogue": len(coverage),
+            "coverage": Counter(r['status'] for r in coverage),
+            "original_represented": sum(r['original_files']>0 for r in coverage),
+            "represented": sum(r['files']>0 for r in coverage),
+            "inputs": len(inventory),
+            "byte_duplicates": sum(bool(r['duplicate_of']) for r in inventory),
+            "analyzed_files": len(all_songs),
+            "formats": Counter(s['source_format'] for s in all_songs),
+            "total_works_analyzed": len(works),
+            "midi_files_with_repeats_folded": midi_with_repeats,
             "total_repeated_bars_folded": total_folded_bars,
             "repeat_pass_motif_duplicates_removed": direct_bach_repeat_dups,
-            "kern_enharmonic_non_BACH_filtered": kern_enharmonic_false_pos,
-            "parse_errors": len(errors),
+            "score_enharmonic_non_BACH_filtered": score_enharmonic_false_pos,
+            "parse_errors": 0,
         },
         "counts": {
-            "works_with_direct_BACH": songs_with_direct_bach,
-            "works_with_direct_BACH_cross": songs_with_bach_cross,
-            "works_with_direct_BACH_cross_exact_on_notated_phi": songs_with_bach_cross_on_notated_phi,
-            "works_with_double_cross": songs_with_double_cross,
+            "works_with_direct_BACH": len(songs_with_direct_bach),
+            "works_with_direct_BACH_cross": len(songs_with_bach_cross),
+            "works_with_direct_BACH_cross_exact_on_notated_phi": len(songs_with_bach_cross_on_notated_phi),
+            "works_with_double_cross": len(songs_with_double_cross),
             "total_direct_BACH_occurrences": len(direct_bach_unique),
             "total_direct_BACH_crosses": n_cd,
             "total_salient_long_note_BACH_crosses": len(salient_bach),
@@ -1245,12 +1265,12 @@ def main():
         "summary": summary,
         "works_with_findings": [s for s in all_songs if s["motifs"]],
     }
-    (results_dir / "bach_phi_analysis.json").write_text(json.dumps(json_out, indent=2))
+    (results_dir / "bach_phi_analysis.json").write_text(json.dumps(json_out, ensure_ascii=False, indent=2))
 
     # Write motifs CSV
     csv_path = results_dir / "bach_phi_motifs.csv"
     with csv_path.open("w", newline="") as fh:
-        w = csv.writer(fh)
+        w = csv.writer(fh, lineterminator="\n")
         w.writerow([
             "file", "source_format", "bwv", "title", "motif_type", "detection_mode", "voice",
             "notes", "spelled_notes", "enharmonic_verified", "in_repeated_pass",
@@ -1261,7 +1281,7 @@ def main():
             "performed_start_bar", "performed_end_bar", "performed_total_bars",
             "performed_bar_ratio", "performed_phi_dist",
             "sec_center_ratio", "sec_phi_dist",
-            "note_center_ratio", "note_phi_dist",
+            "note_center_ratio", "note_phi_dist", "section", "work_center_ratio", "work_phi_dist",
         ])
         for s in all_songs:
             for m in s["motifs"]:
@@ -1281,7 +1301,8 @@ def main():
                     m["start_bar"], m["end_bar"], s["total_bars"],
                     pb["center_ratio"], pb["min_phi_dist"],
                     ps["center_ratio"], ps["min_phi_dist"],
-                    pno["center_ratio"], pno["min_phi_dist"],
+                    pno["center_ratio"], pno["min_phi_dist"], s["movement"],
+                    m["phi"].get("work_bars", {}).get("center_ratio"), m["phi"].get("work_bars", {}).get("min_phi_dist"),
                 ])
 
     # Write double crosses CSV
@@ -1298,22 +1319,26 @@ def main():
             )
         )
         with dc_csv.open("w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(all_double_crosses[0].keys()))
+            w = csv.DictWriter(fh, lineterminator="\n", fieldnames=list(all_double_crosses[0].keys()))
             w.writeheader()
             w.writerows(all_double_crosses)
 
     # Human-readable summary
     lines = []
     lines.append("=" * 84)
-    lines.append("J.S. BACH UNIFIED CORPUS (REPEAT-FOLDED MIDI + HUMDRUM **kern SCORES)")
+    lines.append("J.S. BACH UNIFIED CORPUS (REPEAT-FOLDED MIDI + HUMDRUM **kern + MusicXML)")
     lines.append("=" * 84)
-    lines.append(f"Total works analyzed:                    {len(all_songs)} ({len(unique_midis)} MIDI + {len(all_kerns)} **kern scores)")
-    lines.append(f"MIDI works with unrolled repeats folded: {midi_with_repeats} ({total_folded_bars:,} repeated bars folded)")
+    lines.append(f"Analyzed {len(works)} numeric BWVs tagged authentic across {len(all_songs)} selected files.")
+    lines.append(f"Of {work_phi['works']} complete sets, {work_phi['works_with_cross']} contain direct crosses.")
+    lines.append(f"{work_phi['works_with_near_cross']} have a cross within ±5 percentage points of a work-level golden section.")
+    lines.append(f"That includes {work_phi['near_crosses']} of {work_phi['crosses']} direct crosses in complete sets.")
+    lines.append("The remaining distances use each source file as the timeline.")
+    lines.append(f"MIDI files with unrolled repeats folded: {midi_with_repeats} ({total_folded_bars:,} repeated bars folded)")
     lines.append(f"Repeat-pass duplicate motifs removed:    {direct_bach_repeat_dups}")
-    lines.append(f"**kern enharmonic non-BACH filtered:     {kern_enharmonic_false_pos} (e.g. A#-A-C-B)")
-    lines.append(f"Works with unique direct B-A-C-H:        {songs_with_direct_bach} ({songs_with_bach_cross} with crosses)")
-    lines.append(f"Works with B-A-C-H cross ON notated Phi: {songs_with_bach_cross_on_notated_phi}")
-    lines.append(f"Works with Double Cross (Big/Small):     {songs_with_double_cross} ({len(all_double_crosses)} unique pairs)")
+    lines.append(f"Score enharmonic non-BACH filtered:     {score_enharmonic_false_pos} (e.g. A#-A-C-B)")
+    lines.append(f"Works with unique direct B-A-C-H:        {len(songs_with_direct_bach)} ({len(songs_with_bach_cross)} with crosses)")
+    lines.append(f"Works with B-A-C-H cross ON notated Phi: {len(songs_with_bach_cross_on_notated_phi)}")
+    lines.append(f"Works with Double Cross (Big/Small):     {len(songs_with_double_cross)} ({len(all_double_crosses)} unique pairs)")
     lines.append(f"Total unique direct B-A-C-H crosses:     {n_cd}")
     lines.append(f"Total salient long-note crosses:         {len(salient_bach)}")
     lines.append(f"Total structural downbeat crosses:       {len(structural_bach)}")
@@ -1333,7 +1358,7 @@ def main():
     for s, m in sorted_phi[:25]:
         pn = m["phi"]["notated_bars"]
         g = m["geometry"]
-        tag = "[SCORE]" if s["source_format"] == "kern_score" else ("[FOLD]" if s["repeats_detected"] else "[MIDI]")
+        tag = "[SCORE]" if s["source_format"] != "midi" else ("[FOLD]" if s["repeats_detected"] else "[MIDI]")
         strad = " [STRADDLES PHI]" if (pn["straddles_phi_major"] or pn["straddles_phi_minor"]) else ""
         lines.append(
             f"  {tag:7s} dist={pn['min_phi_dist']:.4f} ({pn['nearest_phi']}) | bar {m['notated_center_bar']:5.1f}/{s['notated_total_bars']:5.1f} "
@@ -1364,14 +1389,14 @@ def main():
     for s, m in gs_sorted[:25]:
         pn = m["phi"]["notated_bars"]
         g = m["geometry"]
-        tag = "[SCORE]" if s["source_format"] == "kern_score" else ("[FOLD]" if s["repeats_detected"] else "[MIDI]")
+        tag = "[SCORE]" if s["source_format"] != "midi" else ("[FOLD]" if s["repeats_detected"] else "[MIDI]")
         lines.append(
             f"  {tag:7s} [{m['motif_type']:15s}] dist={pn['min_phi_dist']:.4f} | bar {m['notated_center_bar']:5.1f}/{s['notated_total_bars']:5.1f} "
             f"({pn['center_ratio']:.4f}) | {'-'.join(g['note_names']):15s} ({g['contour_type']}, {g['cross_angle_deg']}°) "
             f"| {s['bwv']:9s} {s['title'][:42]}"
         )
 
-    report = "\n".join(lines)
+    report = "\n".join(line.rstrip() for line in lines)
     (results_dir / "summary_report.txt").write_text(report)
     print(report)
 

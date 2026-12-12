@@ -202,7 +202,8 @@ def parse_midi(path: str | Path) -> MidiSong:
                 elif meta_type == 0x58 and len(meta_data) >= 2:
                     num = meta_data[0]
                     den = 1 << meta_data[1]
-                    song.time_sigs.append((tick, num, den))
+                    if num > 0:
+                        song.time_sigs.append((tick, num, den))
                 elif meta_type == 0x59 and len(meta_data) == 2:
                     fifths = int.from_bytes(meta_data[:1], "big", signed=True)
                     if -7 <= fifths <= 7:

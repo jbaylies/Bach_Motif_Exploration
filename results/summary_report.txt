@@ -1,97 +1,101 @@
 ====================================================================================
-J.S. BACH UNIFIED CORPUS (REPEAT-FOLDED MIDI + HUMDRUM **kern SCORES)
+J.S. BACH UNIFIED CORPUS (REPEAT-FOLDED MIDI + HUMDRUM **kern + MusicXML)
 ====================================================================================
-Total works analyzed:                    1121 (704 MIDI + 417 **kern scores)
-MIDI works with unrolled repeats folded: 239 (9,361 repeated bars folded)
-Repeat-pass duplicate motifs removed:    8
-**kern enharmonic non-BACH filtered:     0 (e.g. A#-A-C-B)
-Works with unique direct B-A-C-H:        65 (59 with crosses)
-Works with B-A-C-H cross ON notated Phi: 5
-Works with Double Cross (Big/Small):     71 (149 unique pairs)
-Total unique direct B-A-C-H crosses:     87
-Total salient long-note crosses:         13
-Total structural downbeat crosses:       7
-Total grand-staff / cross-voice crosses: 927
+Analyzed 1000 numeric BWVs tagged authentic across 2451 selected files.
+Of 983 complete sets, 92 contain direct crosses.
+21 have a cross within ±5 percentage points of a work-level golden section.
+That includes 26 of 131 direct crosses in complete sets.
+The remaining distances use each source file as the timeline.
+MIDI files with unrolled repeats folded: 553 (19,786 repeated bars folded)
+Repeat-pass duplicate motifs removed:    15
+Score enharmonic non-BACH filtered:     0 (e.g. A#-A-C-B)
+Works with unique direct B-A-C-H:        104 (94 with crosses)
+Works with B-A-C-H cross ON notated Phi: 6
+Works with Double Cross (Big/Small):     141 (573 unique pairs)
+Total unique direct B-A-C-H crosses:     147
+Total salient long-note crosses:         22
+Total structural downbeat crosses:       15
+Total grand-staff / cross-voice crosses: 2683
 
 --- GOLDEN RATIO STATISTICAL CHECK (Notated / Repeat-Folded Bars) ---
-  Straddles 0.618 or 0.382 (notated):    5/87 (5.7%)
-  Within +-1.0% of Phi (notated):        3/87 (3.4%)  [uniform: 4.0% = 3.5]
-  Within +-2.5% of Phi (notated):        6/87 (6.9%)  [uniform: 10.0% = 8.7]
-  Within +-5.0% of Phi (notated):        13/87 (14.9%)  [uniform: 20.0% = 17.4]
-  (For comparison, performed bars +-5%:  12/87 (13.8%))
+  Straddles 0.618 or 0.382 (notated):    5/147 (3.4%)
+  Within +-1.0% of Phi (notated):        5/147 (3.4%)  [uniform: 4.0% = 5.9]
+  Within +-2.5% of Phi (notated):        14/147 (9.5%)  [uniform: 10.0% = 14.7]
+  Within +-5.0% of Phi (notated):        36/147 (24.5%)  [uniform: 20.0% = 29.4]
+  (For comparison, performed bars +-5%:  32/147 (21.8%))
 
 --- TOP 25 DIRECT B-A-C-H CROSSES NEAREST TO GOLDEN RATIO (NOTATED BARS) ---
-  [FOLD]  dist=0.0031 (phi_618) | bar  16.9/ 25.9 (0.6150) | Bb4-A4-C5-B4    (55.62°) | BWV 807   bwv807b (untitled) [STRADDLES PHI]
-  [FOLD]  dist=0.0063 (phi_618) | bar  35.1/ 55.7 (0.6118) | Bb4-A4-C5-B4    (53.13°) |           jesu2 (Keyboard) [STRADDLES PHI]
-  [FOLD]  dist=0.0089 (phi_618) | bar  18.1/ 28.0 (0.6091) | Bb4-A4-C5-B4    (48.37°) | BWV 1004  vp2-3sar (untitled) [STRADDLES PHI]
-  [FOLD]  dist=0.0120 (phi_618) | bar  36.2/ 56.0 (0.6300) | Bb2-A2-C3-B2    (45.0°) | BWV 811   bwv811h (English Suite 6, 7. Gigue)
+  [MIDI]  dist=0.0011 (phi_618) | bar 179.2/288.9 (0.6169) | Bb4-A4-C5-B4    (53.13°) | BWV 1063  Concerto for 3 Harpsichords · 1 [STRADDLES PHI]
+  [FOLD]  dist=0.0031 (phi_618) | bar  16.9/ 25.9 (0.6150) | Bb4-A4-C5-B4    (55.62°) | BWV 807   English Suite No.2 in A minor · 2 [STRADDLES PHI]
+  [FOLD]  dist=0.0089 (phi_618) | bar  18.1/ 28.0 (0.6091) | Bb4-A4-C5-B4    (48.37°) | BWV 1004  Partita II d-moll BWV 1004 · 3sar [STRADDLES PHI]
+  [FOLD]  dist=0.0094 (phi_618) | bar  35.1/ 56.0 (0.6087) | Bb4-A4-C5-B4    (53.13°) | BWV 147   Herz und Mund und Tat und Leben · 06
+  [FOLD]  dist=0.0094 (phi_618) | bar  35.1/ 56.0 (0.6087) | Bb4-A4-C5-B4    (53.13°) | BWV 147   Herz und Mund und Tat und Leben · 10
+  [MIDI]  dist=0.0105 (phi_382) | bar  56.1/148.2 (0.3715) | Bb4-A4-C5-B4    (33.69°) | BWV 1044  Konzert für Cembalo, Flöte, Violine und Strei
+  [MIDI]  dist=0.0111 (phi_618) | bar  29.1/ 46.2 (0.6069) | Bb4-A4-C5-B4    (30.14°) | BWV 1064  Concerto for 3 Harpsichords in C major · 2 [STRADDLES PHI]
+  [FOLD]  dist=0.0120 (phi_618) | bar  36.2/ 56.0 (0.6300) | Bb2-A2-C3-B2    (45.0°) | BWV 811   English Suite No.6 in D minor · 8
+  [MIDI]  dist=0.0130 (phi_618) | bar  53.0/ 86.0 (0.6050) | Bb4-A4-C5-B4    (53.13°) | BWV 83    Erfreute Zeit im neuen Bunde · 01
+  [MIDI]  dist=0.0150 (phi_382) | bar  60.5/149.9 (0.3969) | Bb4-A4-C5-B4    (49.76°) | BWV 707   Ich hab mein Sach Gott heimgestellt
+  [MIDI]  dist=0.0155 (phi_618) | bar  46.9/ 76.2 (0.6026) | Bb4-A4-C5-B4    (40.6°) | BWV 114   Ach, lieben Christen, seid getrost · 02
   [SCORE] dist=0.0168 (phi_618) | bar   8.8/ 13.0 (0.6012) | Bb3-A3-C4-B3    (35.73°) | BWV 305   Erbarm dich mein, o Herre Gott [STRADDLES PHI]
-  [FOLD]  dist=0.0249 (phi_618) | bar 578.2/897.8 (0.6429) | Bb4-A4-C5-B4    (53.13°) | BWV 248a  bwv0248a (Tromba I)
-  [SCORE] dist=0.0273 (phi_618) | bar 112.1/188.0 (0.5908) | Bb3-A3-C4-B3    (53.13°) | BWV 1080  Contrapunctus 8, a 3.
-  [MIDI]  dist=0.0291 (phi_618) | bar 111.6/187.8 (0.5889) | Bb3-A3-C4-B3    (53.13°) |           tri1
-  [MIDI]  dist=0.0374 (phi_618) | bar  28.3/ 47.0 (0.5807) | Bb4-A4-C5-B4    (33.69°) | BWV 1005  vs3-1ada (untitled)
-  [MIDI]  dist=0.0409 (phi_382) | bar 111.5/324.0 (0.3411) | Bb2-A2-C3-B2    (53.13°) |           brand2 (Tromba)
-  [MIDI]  dist=0.0417 (phi_382) | bar  11.3/ 24.2 (0.4237) | Bb4-A4-C5-B4    (49.26°) |           catech8 (String Ensemble) [STRADDLES PHI]
-  [FOLD]  dist=0.0432 (phi_618) | bar  33.0/ 55.7 (0.5748) | Bb4-A4-C5-B4    (45.0°) |           jesu2 (Keyboard)
-  [MIDI]  dist=0.0498 (phi_382) | bar 196.4/588.3 (0.3322) | Bb4-A4-C5-B4    (51.91°) | BWV 243   bwv0243 (tromp I)
-  [FOLD]  dist=0.0613 (phi_618) | bar  22.7/ 32.0 (0.6793) | Bb4-A4-C5-B4    (57.65°) |           trio3b
-  [MIDI]  dist=0.0630 (phi_618) | bar 242.4/354.5 (0.6810) | Bb3-A3-C4-B3    (49.76°) | BWV 1005  vs3-2fug (untitled)
-  [MIDI]  dist=0.0675 (phi_382) | bar  41.5/ 90.0 (0.4495) | Bb4-A4-C5-B4    (63.43°) |           cnt1
-  [SCORE] dist=0.0698 (phi_382) | bar  85.9/188.0 (0.4518) | Bb4-A4-C5-B4    (53.13°) | BWV 1080  Contrapunctus 8, a 3.
-  [MIDI]  dist=0.0704 (phi_382) | bar  85.9/187.8 (0.4524) | Bb4-A4-C5-B4    (53.13°) |           tri1
-  [FOLD]  dist=0.0728 (phi_618) | bar  50.1/ 71.0 (0.6908) | Bb4-A4-C5-B4    (53.13°) |           jesu1 (JESU)
-  [MIDI]  dist=0.0762 (phi_382) | bar 179.2/583.0 (0.3058) | Bb4-A4-C5-B4    (53.13°) | BWV 1063  bwv1063 (violin i)
-  [MIDI]  dist=0.0788 (phi_382) | bar  77.0/165.0 (0.4607) | Bb3-A3-C4-B3    (54.46°) | BWV 541   jsbwv541 (untitled)
-  [SCORE] dist=0.0793 (phi_618) | bar  14.2/ 19.0 (0.6974) | Bb3-A3-C4-B3    (45.0°) | BWV 389   Nun lob, mein Seel, den Herren
-  [FOLD]  dist=0.0809 (phi_382) | bar  12.1/ 24.0 (0.4629) | Bb4-A4-C5-B4    (42.21°) | BWV 811   bwv811e (English Suite 6, 5. Double)
-  [SCORE] dist=0.0827 (phi_382) | bar  13.6/ 27.0 (0.4647) | Bb3-A3-C4-B3    (39.96°) | BWV 383   Mitten wir im Leben sind
-  [MIDI]  dist=0.0846 (phi_382) | bar  17.6/ 35.5 (0.4666) | Bb4-A4-C5-B4    (40.6°) |           sinfon9
+  [MIDI]  dist=0.0169 (phi_618) | bar 257.5/426.8 (0.6011) | Bb4-A4-C5-B4    (39.56°) | BWV 1057  Harpsichord Concerto No. 6 in F Major · 1
+  [MIDI]  dist=0.0222 (phi_618) | bar  99.8/154.2 (0.6402) | Bb3-A3-C4-B3    (40.6°) | BWV 195   Dem Gerechten muß das Licht · 03
+  [FOLD]  dist=0.0269 (phi_618) | bar 101.5/155.8 (0.6450) | Bb4-A4-C5-B4    (28.01°) | BWV 989   Aria variata alla maniera italiana
+  [SCORE] dist=0.0273 (phi_618) | bar 112.1/188.0 (0.5908) | Bb3-A3-C4-B3    (53.13°) | BWV 1080  Contrapunctus · 008
+  [MIDI]  dist=0.0278 (phi_618) | bar 141.5/238.0 (0.5903) | Bb4-A4-C5-B4    (35.18°) | BWV 985   Concerto g-moll, BWV 985
+  [MIDI]  dist=0.0280 (phi_618) | bar  91.2/152.9 (0.5901) | Bb4-A4-C5-B4    (66.8°) | BWV 33    Allein zu dir, Herr Jesu Christ · 1
+  [MIDI]  dist=0.0289 (phi_618) | bar  35.3/ 53.0 (0.6470) | Bb2-A2-C3-B2    (53.13°) | BWV 583   Trio d-moll, BWV 583
+  [MIDI]  dist=0.0302 (phi_382) | bar  60.3/143.9 (0.4122) | Bb2-A2-C3-B2    (45.0°) | BWV 78    Jesu, der du meine Seele · 01
+  [MIDI]  dist=0.0306 (phi_382) | bar  48.1/114.2 (0.4125) | Bb4-A4-C5-B4    (53.13°) | BWV 178   Wo Gott der Herr nicht bei uns hält · 01
+  [MIDI]  dist=0.0341 (phi_618) | bar 107.5/163.4 (0.6521) | Bb2-A2-C3-B2    (53.13°) | BWV 542   Fantasia and Fugue in G minor
+  [FOLD]  dist=0.0347 (phi_618) | bar  90.8/154.0 (0.5833) | Bb4-A4-C5-B4    (49.76°) | BWV 1023  Sonate e-moll für Violine und Basso continuo,
+  [MIDI]  dist=0.0356 (phi_618) | bar  71.6/108.0 (0.6537) | Bb3-A3-C4-B3    (53.13°) | BWV 58    Ach Gott, wie manches Herzeleid · 05
+  [MIDI]  dist=0.0374 (phi_618) | bar  28.3/ 47.0 (0.5807) | Bb4-A4-C5-B4    (33.69°) | BWV 1005  Sonata III C-Dur BWV 1005 · 1ada
 
 --- DOUBLE CROSSES (LARGER CROSS OVER SMALLER CROSS, REPEAT-DEDUPLICATED) ---
-  [strictly_nested] area_x33.0 time_x3.0 | L:Bb4-A5-C3-B4 @notated 577.67-580.99/897.75 | S:Bb4-A4-C5-B4 @notated 577.67-578.99/897.75 | notated_phi_d=0.0249 (perf=0.0220) | BWV 248a data/midi/jsbach_net/christmasoratorio/bwv0248a.mid
-  [strictly_nested] area_x14.0 time_x2.0 | L:Bb4-A4-C3-B2 @notated 577.67-579.99/897.75 | S:Bb4-A4-C5-B4 @notated 577.67-578.99/897.75 | notated_phi_d=0.0249 (perf=0.0220) | BWV 248a data/midi/jsbach_net/christmasoratorio/bwv0248a.mid
   [strictly_nested] area_x20.0 time_x4.0 | L:Bb4-A3-C5-B2 @notated 111.50-113.12/188.0 | S:Bb3-A3-C4-B3 @notated 111.88-112.38/188.0 | notated_phi_d=0.0273 (perf=0.0277) | BWV 1080 data/kern/art-of-the-fugue/artfugue-008.krn
   [strictly_nested] area_x10.0 time_x2.0 | L:Bb4-A3-C5-B3 @notated 111.50-112.38/188.0 | S:Bb3-A3-C4-B3 @notated 111.88-112.38/188.0 | notated_phi_d=0.0273 (perf=0.0277) | BWV 1080 data/kern/art-of-the-fugue/artfugue-008.krn
-  [strictly_nested] area_x20.0 time_x4.0 | L:Bb4-A3-C5-B2 @notated 111.00-112.62/187.75 | S:Bb3-A3-C4-B3 @notated 111.38-111.88/187.75 | notated_phi_d=0.0291 (perf=0.0291) |  data/midi/bachcentral/aof/tri1.mid
-  [strictly_nested] area_x10.0 time_x2.0 | L:Bb4-A3-C5-B3 @notated 111.00-111.88/187.75 | S:Bb3-A3-C4-B3 @notated 111.38-111.88/187.75 | notated_phi_d=0.0291 (perf=0.0291) |  data/midi/bachcentral/aof/tri1.mid
-  [strictly_nested] area_x8.0 time_x1.1 | L:Bb4-A4-C3-B3 @notated 195.50-196.75/588.33 | S:Bb4-A4-C5-B4 @notated 195.75-196.69/588.33 | notated_phi_d=0.0498 (perf=0.0498) | BWV 243 data/midi/jsbach_net/magnificat/bwv0243.mid
+  [strictly_nested] area_x6.7 time_x1.3 | L:Bb4-A3-C5-B3 @notated 47.75-48.93/114.24 | S:Bb4-A4-C5-B4 @notated 47.75-48.62/114.24 | notated_phi_d=0.0306 (perf=0.0306) | BWV 178 data/raw/tobis/BWV_0178_01.mid
+  [strictly_nested] area_x22.0 time_x2.0 | L:Bb4-A5-C3-B4 @notated 216.25-218.73/320.95 | S:Bb4-A4-C5-B4 @notated 216.25-217.49/320.95 | notated_phi_d=0.0538 (perf=0.0538) | BWV 538 data/raw/tobis/BWV_0538.mid
   [strictly_nested] area_x8.8 time_x1.8 | L:Bb4-A3-C5-B3 @notated 13.62-14.62/19.0 | S:Bb3-A3-C4-B3 @notated 14.00-14.62/19.0 | notated_phi_d=0.0728 (perf=0.0508) | BWV 389 data/kern/bach-370-chorales/chor268.krn
+  [strictly_nested] area_x12.0 time_x1.3 | L:Bb5-A3-C6-B3 @notated 111.50-113.98/244.48 | S:Bb5-A5-C6-B5 @notated 111.50-113.48/244.48 | notated_phi_d=0.0731 (perf=0.0731) | BWV 1044 data/raw/tobis/BWV_1044_3.mid
   [strictly_nested] area_x26.2 time_x3.8 | L:Bb3-A4-C3-B3 @notated 14.00-16.12/19.0 | S:Bb3-A3-C4-B3 @notated 14.00-14.62/19.0 | notated_phi_d=0.0793 (perf=0.0571) | BWV 389 data/kern/bach-370-chorales/chor268.krn
   [strictly_nested] area_x11.4 time_x2.3 | L:Bb3-A3-C5-B4 @notated 97.38-99.88/184.0 | S:Bb4-A4-C5-B4 @notated 97.62-98.62/184.0 | notated_phi_d=0.0902 (perf=0.1048) | BWV 1080 data/kern/art-of-the-fugue/artfugue-011.krn
   [strictly_nested] area_x5.0 time_x1.0 | L:Bb3-A3-C5-B4 @notated 97.62-98.62/184.0 | S:Bb4-A4-C5-B4 @notated 97.62-98.62/184.0 | notated_phi_d=0.0902 (perf=0.1048) | BWV 1080 data/kern/art-of-the-fugue/artfugue-011.krn
-  [strictly_nested] area_x33.0 time_x3.0 | L:Bb4-A5-C3-B4 @notated 439.67-442.99/897.75 | S:Bb4-A4-C5-B4 @notated 439.67-440.99/897.75 | notated_phi_d=0.1072 (perf=0.1051) | BWV 248a data/midi/jsbach_net/christmasoratorio/bwv0248a.mid
-  [strictly_nested] area_x14.0 time_x2.0 | L:Bb4-A4-C3-B2 @notated 439.67-441.99/897.75 | S:Bb4-A4-C5-B4 @notated 439.67-440.99/897.75 | notated_phi_d=0.1072 (perf=0.1051) | BWV 248a data/midi/jsbach_net/christmasoratorio/bwv0248a.mid
-  [strictly_nested] area_x11.4 time_x2.3 | L:Bb3-A3-C5-B4 @notated 93.50-96.00/184.0 | S:Bb4-A4-C5-B4 @notated 93.75-94.75/184.0 | notated_phi_d=0.1112 (perf=0.1112) |  data/midi/bachcentral/aof/tri2.mid
-  [strictly_nested] area_x5.0 time_x1.0 | L:Bb3-A3-C5-B4 @notated 93.75-94.75/184.0 | S:Bb4-A4-C5-B4 @notated 93.75-94.75/184.0 | notated_phi_d=0.1112 (perf=0.1112) |  data/midi/bachcentral/aof/tri2.mid
+  [strictly_nested] area_x26.7 time_x5.3 | L:Bb3-A2-C4-B2 @notated 163.25-165.37/320.95 | S:Bb2-A2-C3-B2 @notated 163.38-163.87/320.95 | notated_phi_d=0.1094 (perf=0.1094) | BWV 538 data/raw/tobis/BWV_0538.mid
+  [strictly_nested] area_x6.7 time_x1.3 | L:Bb3-A2-C4-B2 @notated 163.25-163.87/320.95 | S:Bb2-A2-C3-B2 @notated 163.38-163.87/320.95 | notated_phi_d=0.1115 (perf=0.1115) | BWV 538 data/raw/tobis/BWV_0538.mid
+  [strictly_nested] area_x32.0 time_x4.6 | L:Bb3-A4-C3-B3 @notated 105.38-107.50/430.0 | S:Bb3-A3-C4-B3 @notated 105.38-105.88/430.0 | notated_phi_d=0.1359 (perf=0.1359) | BWV 182 data/raw/tobis/BWV_0182.zip
+  [strictly_nested] area_x6.3 time_x6.3 | L:Bb4-A4-C5-B4 @notated 105.25-108.25/430.0 | S:Bb3-A3-C4-B3 @notated 105.38-105.88/430.0 | notated_phi_d=0.1378 (perf=0.1378) | BWV 182 data/raw/tobis/BWV_0182.zip
   [strictly_nested] area_x11.4 time_x2.3 | L:Bb3-A3-C5-B4 @notated 141.62-143.75/184.0 | S:Bb4-A4-C5-B4 @notated 142.38-143.38/184.0 | notated_phi_d=0.1527 (perf=0.1313) | BWV 1080 data/kern/art-of-the-fugue/artfugue-011.krn
-  [strictly_nested] area_x11.4 time_x1.6 | L:Bb3-A4-C3-B3 @notated 68.50-69.67/87.0 | S:Bb3-A3-C4-B3 @notated 68.50-69.25/87.0 | notated_phi_d=0.1616 (perf=0.1616) |  data/midi/bachcentral/wtcbkii/fugue10.mid
-  [strictly_nested] area_x7.0 time_x1.0 | L:Bb3-A4-C3-B3 @notated 68.50-69.25/87.0 | S:Bb3-A3-C4-B3 @notated 68.50-69.25/87.0 | notated_phi_d=0.1617 (perf=0.1617) |  data/midi/bachcentral/wtcbkii/fugue10.mid
-  [strictly_nested] area_x5.8 time_x1.2 | L:Bb4-A3-C5-B3 @notated 1.62-2.75/127.25 | S:Bb4-A4-C5-B4 @notated 1.62-2.50/127.25 | notated_phi_d=0.3731 (perf=0.3731) |  data/midi/jsbach_net/mass_in_b/bjsbmm01.mid
-  [strictly_nested] area_x2.0 time_x2.0 | L:Bb3-A4-C3-B4 @notated 43.88-45.75/70.0 | S:Bb3-A4-C3-B4 @notated 43.88-45.00/70.0 | notated_phi_d=0.0002 (perf=0.0002) |  data/midi/bachcentral/wtcbkii/fugue7.mid
+  [strictly_nested] area_x10.6 time_x1.2 | L:Bb4-A2-C5-B2 @notated 126.12-127.49/158.95 | S:Bb4-A4-C5-B4 @notated 126.19-127.31/158.95 | notated_phi_d=0.1729 (perf=0.1817) | BWV 1061 data/raw/tobis/BWV_1061_1.mid
+  [strictly_nested] area_x18.8 time_x3.8 | L:Bb4-A3-C5-B3 @notated 11.12-13.12/60.48 | S:Bb4-A4-C5-B4 @notated 12.25-12.87/60.48 | notated_phi_d=0.1907 (perf=0.1907) | BWV 741 data/raw/tobis/BWV_0741.mid
+  [strictly_nested] area_x6.7 time_x1.3 | L:Bb4-A3-C5-B3 @notated 16.75-17.93/114.24 | S:Bb4-A4-C5-B4 @notated 16.75-17.62/114.24 | notated_phi_d=0.2397 (perf=0.2397) | BWV 178 data/raw/tobis/BWV_0178_01.mid
+  [strictly_nested] area_x10.6 time_x1.2 | L:Bb4-A2-C5-B2 @notated 5.12-6.49/158.95 | S:Bb4-A4-C5-B4 @notated 5.19-6.31/158.95 | notated_phi_d=0.3497 (perf=0.3511) | BWV 1061 data/raw/tobis/BWV_1061_1.mid
+  [strictly_nested] area_x5.8 time_x1.2 | L:Bb4-A3-C5-B3 @notated 1.62-2.74/125.98 | S:Bb4-A4-C5-B4 @notated 1.62-2.49/125.98 | notated_phi_d=0.3730 (perf=0.3730) | BWV 232 data/raw/tobis/BWV_0232_01.mid
+  [strictly_nested] area_x2.0 time_x2.0 | L:Bb3-A4-C3-B4 @notated 43.88-45.75/70.0 | S:Bb3-A4-C3-B4 @notated 43.88-45.00/70.0 | notated_phi_d=0.0002 (perf=0.0002) | BWV 876 data/midi/bachcentral/wtcbkii/fugue7.mid
 
 --- TOP 25 GRAND-STAFF / CROSS-VOICE CRUCIFORM CROSSES (NEAREST TO NOTATED PHI) ---
-  [MIDI]  [BACH           ] dist=0.0002 | bar  44.2/ 70.0 (0.6179) | Bb3-A4-C3-B4    (grand_staff_vertical, 60.52°) |           fugue7
-  [MIDI]  [BACH           ] dist=0.0002 | bar  44.2/ 70.0 (0.6179) | Bb3-A4-C3-B4    (grand_staff_vertical, 60.52°) |           fugue7
-  [MIDI]  [BACH           ] dist=0.0008 | bar 111.6/178.8 (0.6189) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 537   bwv537 (By Me)
-  [MIDI]  [BACH           ] dist=0.0008 | bar 111.6/178.8 (0.6189) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 537   bwv537 (By Me)
-  [SCORE] [HCAB_retrograde] dist=0.0019 | bar  71.6/184.0 (0.3838) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 1080  Contrapunctus 11, a 4.
-  [MIDI]  [BACH           ] dist=0.0046 | bar  80.1/129.0 (0.6135) | Bb5-A3-C5-B3    (grand_staff_vertical, 46.93°) | BWV 654   bwv654 (Cantus Firmus)
-  [MIDI]  [BACH           ] dist=0.0046 | bar  80.1/129.0 (0.6134) | Bb4-A3-C5-B3    (grand_staff_vertical, 52.81°) | BWV 654   bwv654 (Cantus Firmus)
-  [MIDI]  [HCAB_retrograde] dist=0.0048 | bar  41.0/106.0 (0.3772) | B6-C7-A3-Bb3    (grand_staff_vertical, 47.24°) | BWV 651   bwv651 (Man 8)
-  [SCORE] [BACH           ] dist=0.0059 | bar  72.4/184.0 (0.3879) | Bb4-A4-C3-B3    (grand_staff_vertical, 63.43°) | BWV 1080  Contrapunctus 11, a 4.
-  [MIDI]  [BACH           ] dist=0.0070 | bar  70.0/184.0 (0.3750) | Bb4-A4-C3-B3    (grand_staff_vertical, 63.43°) |           tri2
-  [MIDI]  [HCAB_retrograde] dist=0.0071 | bar 112.8/178.8 (0.6252) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 537   bwv537 (By Me)
-  [MIDI]  [BACH           ] dist=0.0087 | bar  15.7/ 39.3 (0.3733) | Bb3-A4-C3-B2    (grand_staff_vertical, 63.43°) | BWV 1046  Bburg1_2 (Oboe I | Sequenced by:)
-  [FOLD]  [HCAB_retrograde] dist=0.0087 | bar 681.0/1116.0 (0.6093) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 988   bwv988 (Aria with 30 Variations for Harpsi
-  [MIDI]  [HCAB_retrograde] dist=0.0089 | bar 140.8/223.1 (0.6269) | B3-C5-A2-Bb3    (grand_staff_vertical, 87.88°) | BWV 865   bwv865
-  [MIDI]  [HCAB_retrograde] dist=0.0089 | bar 140.8/223.1 (0.6269) | B3-C5-A2-Bb3    (grand_staff_vertical, 87.88°) | BWV 865   bwv865
-  [MIDI]  [HCAB_retrograde] dist=0.0090 | bar  29.7/ 77.0 (0.3729) | B4-C5-A2-Bb2    (grand_staff_vertical, 47.2°) | BWV 899   BWV899
-  [SCORE] [HCAB_retrograde] dist=0.0091 | bar  48.5/ 78.0 (0.6090) | B4-C5-A2-Bb2    (grand_staff_vertical, 47.2°) | BWV 1080  Contrapunctus 1, a 4.
-  [MIDI]  [BACH           ] dist=0.0102 | bar  37.1/ 92.1 (0.3921) | Bb5-A6-C4-B3    (grand_staff_vertical, 56.05°) | BWV 661   bwv661 (Man 8)
-  [MIDI]  [BACH           ] dist=0.0102 | bar  37.1/ 92.1 (0.3921) | Bb5-A6-C4-B3    (grand_staff_vertical, 56.0°) | BWV 661   bwv661 (Man 8)
-  [MIDI]  [HCAB_retrograde] dist=0.0110 | bar  69.2/184.0 (0.3709) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) |           tri2
-  [MIDI]  [BACH           ] dist=0.0115 | bar 181.0/457.4 (0.3935) | Bb2-A2-C5-B4    (grand_staff_vertical, 47.2°) | BWV 806   bwv806
-  [MIDI]  [BACH           ] dist=0.0115 | bar 181.0/457.4 (0.3935) | Bb2-A2-C5-B4    (grand_staff_vertical, 47.2°) | BWV 806   bwv806
-  [MIDI]  [HCAB_retrograde] dist=0.0115 | bar 181.0/457.4 (0.3935) | B2-C5-A2-Bb4    (grand_staff_vertical, 49.57°) | BWV 806   bwv806
-  [MIDI]  [BACH           ] dist=0.0124 | bar 136.1/223.1 (0.6057) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 865   bwv865
-  [MIDI]  [HCAB_retrograde] dist=0.0124 | bar 117.0/184.0 (0.6304) | B4-C4-A5-Bb3    (grand_staff_vertical, 60.52°) |           tri2
+  [MIDI]  [HCAB_retrograde] dist=0.0001 | bar  94.5/151.3 (0.6179) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 569   Präludium a-moll, BWV 569
+  [MIDI]  [BACH           ] dist=0.0002 | bar  44.2/ 70.0 (0.6179) | Bb3-A4-C3-B4    (grand_staff_vertical, 60.52°) | BWV 876   Präludium und Fuge Es-Dur BWV 876 · fugue
+  [MIDI]  [BACH           ] dist=0.0002 | bar  44.2/ 70.0 (0.6179) | Bb3-A4-C3-B4    (grand_staff_vertical, 60.52°) | BWV 876   Präludium und Fuge Es-Dur BWV 876 · fugue
+  [MIDI]  [BACH           ] dist=0.0002 | bar  41.3/105.6 (0.3822) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 922   Präludium a-moll, BWV 922
+  [MIDI]  [HCAB_retrograde] dist=0.0002 | bar  41.3/105.6 (0.3822) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 922   Präludium a-moll, BWV 922
+  [MIDI]  [HCAB_retrograde] dist=0.0002 | bar  41.3/105.6 (0.3822) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 922   Präludium a-moll, BWV 922
+  [FOLD]  [BACH           ] dist=0.0003 | bar  80.5/207.9 (0.3823) | Bb3-A2-C5-B3    (grand_staff_vertical, 87.88°) | BWV 725   Herr Gott, dich loben wir
+  [MIDI]  [BACH           ] dist=0.0003 | bar  17.5/ 43.2 (0.3816) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 176   Es ist ein trotzig und verzagt Ding · 01
+  [FOLD]  [BACH           ] dist=0.0006 | bar 119.3/309.3 (0.3826) | Bb3-A3-C5-B4    (grand_staff_vertical, 49.09°) | BWV 1046  1. Brandenburgisches Konzert · 4
+  [FOLD]  [HCAB_retrograde] dist=0.0006 | bar 119.3/309.3 (0.3826) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 1046  1. Brandenburgisches Konzert · 4
+  [MIDI]  [BACH           ] dist=0.0007 | bar 110.9/178.0 (0.6173) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 537   Fantasie und Fuge c-moll, BWV 537
+  [MIDI]  [BACH           ] dist=0.0007 | bar 110.9/178.0 (0.6173) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 537   Fantasie und Fuge c-moll, BWV 537
+  [FOLD]  [BACH           ] dist=0.0009 | bar   8.2/ 11.7 (0.6190) | Bb5-A5-C2-B2    (grand_staff_vertical, 52.73°) | BWV 31    Der Himmel lacht! Die Erde jubilieret · 09
+  [MIDI]  [BACH           ] dist=0.0011 | bar  32.5/ 82.2 (0.3830) | Bb4-A4-C3-B2    (grand_staff_vertical, 45.0°) | BWV 10    Meine Seel erhebt den Herren · 1
+  [MIDI]  [HCAB_retrograde] dist=0.0011 | bar  66.6/106.0 (0.6192) | B3-C5-A2-Bb3    (grand_staff_vertical, 87.88°) | BWV 245   Johannes-Passion · 21
+  [MIDI]  [HCAB_retrograde] dist=0.0011 | bar  66.6/106.0 (0.6192) | B3-C5-A2-Bb3    (grand_staff_vertical, 87.88°) | BWV 245   Johannes-Passion · 21
+  [FOLD]  [HCAB_retrograde] dist=0.0016 | bar  62.0/ 99.0 (0.6165) | B3-C5-A2-Bb3    (grand_staff_vertical, 87.88°) | BWV 1065  Concerto for 4 Harpsichords · 1
+  [MIDI]  [BACH           ] dist=0.0018 | bar  80.2/128.5 (0.6162) | Bb2-A1-C4-B3    (grand_staff_vertical, 64.29°) | BWV 35    Geist und Seele wird verwirret · 2
+  [SCORE] [HCAB_retrograde] dist=0.0019 | bar  71.6/184.0 (0.3838) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 1080  Contrapunctus · 011
+  [FOLD]  [BACH           ] dist=0.0021 | bar  80.0/207.9 (0.3799) | Bb3-A4-C3-B2    (grand_staff_vertical, 63.43°) | BWV 725   Herr Gott, dich loben wir
+  [MIDI]  [BACH           ] dist=0.0021 | bar  94.8/151.3 (0.6201) | Bb4-A3-C5-B3    (grand_staff_vertical, 53.75°) | BWV 569   Präludium a-moll, BWV 569
+  [FOLD]  [BACH           ] dist=0.0021 | bar  59.5/154.0 (0.3799) | Bb4-A4-C3-B2    (grand_staff_vertical, 45.0°) | BWV 1023  Sonate e-moll für Violine und Basso contin
+  [MIDI]  [BACH           ] dist=0.0024 | bar  45.5/117.2 (0.3795) | Bb3-A3-C5-B4    (grand_staff_vertical, 49.09°) | BWV 574   Fuge c-moll über ein Thema von Bononcini,
+  [MIDI]  [HCAB_retrograde] dist=0.0025 | bar  41.8/106.0 (0.3845) | B4-C5-A3-Bb3    (grand_staff_vertical, 49.09°) | BWV 245   Johannes-Passion · 21
+  [MIDI]  [HCAB_retrograde] dist=0.0025 | bar  41.8/106.0 (0.3845) | B3-C5-A3-Bb4    (grand_staff_vertical, 53.75°) | BWV 245   Johannes-Passion · 21
