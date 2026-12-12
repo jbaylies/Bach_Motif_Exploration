@@ -555,3 +555,27 @@ section {
   font-size: 0.84rem;
 }
 .footer a { color: var(--ink); }
+
+.coverage {
+  background: var(--paper);
+  padding: 14px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-top: 22px;
+  font-size: 0.9rem;
+}
+.coverage summary { color: var(--crimson); cursor: pointer; font-weight: 650; }
+#coverage-note { margin-left: 0.6em; color: var(--muted); font-weight: 400; }
+.coverage .table-wrap { max-height: 380px; }
+.coverage th { position: sticky; top: 0; z-index: 1; }
+.coverage .motif-table tbody tr { cursor: auto; }
+.coverage td:nth-child(2) { min-width: 190px; white-space: normal; }
+.coverage button, .coverage a { color: var(--crimson); text-decoration: underline; }
+.coverage button { border: none; background: transparent; cursor: pointer; font: inherit; }
+.downloads { display: flex; gap: 0.8em; flex-wrap: wrap; margin-bottom: 0; }
+@media (max-width: 560px) {
+  #coverage-note { display: block; margin: 4px 0 0; }
+  .coverage .controls-bar input { min-width: 0; flex-basis: 100%; }
+}
+
+.coverage td:first-child { white-space: nowrap; }

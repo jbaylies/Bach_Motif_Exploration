@@ -11,11 +11,10 @@
     <div class="container">
       <div class="hero-top">
         <div>
-          <p class="eyebrow">Symbolic Analysis · 704 Repeat-Folded MIDI + 417 Humdrum **kern Scores</p>
+          <p class="eyebrow">Johann Sebastian Bach · Catalogue &amp; score study</p>
           <h1>The <span class="accent-crimson">B–A–C–H</span> Motif, Cross Geometry &amp; <span class="accent-gold">Golden Ratio (Φ)</span></h1>
           <p class="subtitle">
-            In German notation, <strong>B</strong> = B♭ and <strong>H</strong> = B♮, letting Johann Sebastian Bach sign his name as a four-note cruciform melody (<strong>B♭ – A – C – B♮</strong>).
-            Explore every occurrence across 1,121 works with <strong>automated MIDI repeat-folding</strong>, <strong>score-verified Humdrum <code>**kern</code></strong> barlines &amp; enharmonic spellings, engraved score excerpts, and Web Audio playback.
+            In German notation, B means B♭ and H means B♮. Listen for <strong>B♭ – A – C – B♮</strong> in the scores and see where the notes fall relative to the golden sections of each piece.
           </p>
         </div>
         <a class="repo-link" href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">
@@ -26,7 +25,7 @@
       <div class="kpi-grid" id="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-value" id="kpi-works">—</div>
-          <div class="kpi-label">Unique Works Analyzed</div>
+          <div class="kpi-label">Numbered BWVs analyzed</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-value" id="kpi-crosses">—</div>
@@ -34,11 +33,11 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-value" id="kpi-phi">—</div>
-          <div class="kpi-label">Works with Cross On Φ</div>
+          <div class="kpi-label">Complete sets with a direct cross near Φ</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-value" id="kpi-double">—</div>
-          <div class="kpi-label">Double Crosses (Big/Small)</div>
+          <div class="kpi-label">Double-cross pairs across all modes</div>
         </div>
       </div>
 
@@ -57,6 +56,38 @@
   </header>
 
   <main class="container">
+    <details class="coverage">
+      <summary>Browse BWV coverage <span id="coverage-note"></span></summary>
+      <p id="work-stat"></p>
+      <p class="muted">Each row groups editions under one numeric BWV. A complete set has a whole file or a movement sequence from one source. The labels estimate coverage and may include reconstructions. Only entries tagged authentic enter the analysis. A dash means excluded or unavailable.</p>
+      <div class="controls-bar">
+        <input type="search" id="lookup" placeholder="BWV number or title" aria-label="Find a catalogue entry" />
+        <select id="coverage-filter" aria-label="Filter catalogue">
+          <option value="all">All entries</option>
+          <option value="new">Newly represented</option>
+          <option value="missing">Missing scores</option>
+          <option value="partial">Partial scores</option>
+          <option value="complete set">Complete sets</option>
+          <option value="lost">Lost music</option>
+          <option value="theory">Theory texts</option>
+          <option value="duplicates">Byte duplicates</option>
+          <option value="editions">Multiple sources</option>
+          <option value="excluded">Excluded from analysis</option>
+        </select>
+        <span id="entries" aria-live="polite"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="motif-table">
+          <thead><tr><th>BWV</th><th>Title</th><th>Original</th><th>Now</th><th>Attribution</th><th>Files used / found</th><th>Direct crosses</th><th>Explorer</th></tr></thead>
+          <tbody id="catalogue"></tbody>
+        </table>
+      </div>
+      <p class="downloads">Download CSV
+        <a href="data/bwv_coverage.csv" download>Coverage</a>
+        <a href="data/file_inventory.csv" download>File inventory</a>
+        <a href="data/work_statistics.csv" download>Work statistics</a>
+      </p>
+    </details>
     <!-- Spotlight Inspector -->
     <section class="inspector-section" id="inspector">
       <div class="inspector-header">
@@ -99,7 +130,7 @@
 
         <div class="viz-card">
           <div class="panel-label">
-            <span>Golden Ratio (Φ) Placement Across 5 Measurements</span>
+            <span>Golden ratio placement</span>
             <span class="muted">1 − φ⁻¹ = 0.382 · φ⁻¹ = 0.618</span>
           </div>
           <div id="phi-bars-container" class="phi-bars-box"></div>
@@ -111,7 +142,7 @@
     <section class="double-cross-section" id="double-cross-section">
       <div class="section-header">
         <h2>Double Crosses — Larger Cross Paired with Smaller Cross</h2>
-        <p class="muted">Compositions where Bach spells B–A–C–H twice at different scales (augmentation over diminution) in close proximity.</p>
+        <p class="muted">Nearby B–A–C–H patterns of different sizes, including patterns across multiple voices. Showing up to twelve pairs.</p>
       </div>
       <div class="double-cross-grid" id="double-cross-grid"></div>
     </section>
@@ -124,13 +155,15 @@
 
       <div class="controls-bar">
         <input type="search" id="search-input" placeholder="Search by BWV, title, file, or notes..." />
-        <select id="basis-select" title="Choose between repeat-folded notated bar counts or raw performed MIDI bar counts">
-          <option value="notated_bars" selected>Bar Basis: Notated (Repeats Folded)</option>
-          <option value="bars">Bar Basis: Performed (Raw MIDI)</option>
+        <select id="basis-select" title="Choose a timeline for the plot and results">
+          <option value="notated_bars" selected>File · Repeats folded</option>
+          <option value="bars">File · As played</option>
+          <option value="work_bars">Whole BWV · Complete sets only</option>
         </select>
         <select id="source-filter">
           <option value="all" selected>All Sources (Score + MIDI)</option>
           <option value="kern_score">Humdrum **kern Scores Only</option>
+          <option value="musicxml">MusicXML Only</option>
           <option value="midi">MIDI Only</option>
         </select>
         <select id="mode-filter">
@@ -150,7 +183,7 @@
           <input type="checkbox" id="chk-cross" checked /> Crosses only
         </label>
         <label class="checkbox-pill">
-          <input type="checkbox" id="chk-phi" /> Near/On Φ (≤5%)
+          <input type="checkbox" id="chk-phi" /> Near Φ on selected timeline (≤5%)
         </label>
       </div>
 
@@ -167,7 +200,7 @@
               <th id="th-bars">Notated Bars</th>
               <th>Bar Ratio</th>
               <th>Φ Dist (Bars)</th>
-              <th>Best Φ Dist</th>
+              <th>Best file Φ dist</th>
             </tr>
           </thead>
           <tbody id="motif-tbody"></tbody>
@@ -180,7 +213,9 @@
     <div class="container">
       <p>
         Generated from <a href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">jbaylies/Bach_Motif_Exploration</a>.
-        MIDI corpus sourced from Bach Central &amp; Dave's J.S. Bach Page. Score reductions engraved with <a href="https://www.verovio.org/" target="_blank" rel="noopener">Verovio</a>. MIDI rhythm and spelling are approximate.
+        Sources include Bach Central, Dave's J.S. Bach Page and Humdrum. MIDI and MusicXML adaptations from Tobias Schölkopf’s <a href="https://tobis-notenarchiv.de/wp/en/bach-archive/">Tobis Notenarchiv</a> are for <a href="https://tobis-notenarchiv.de/wp/en/terms-of-use/">noncommercial use (CC BY-NC)</a>. Score reductions engraved with <a href="https://www.verovio.org/" target="_blank" rel="noopener">Verovio</a>. MIDI rhythm and spelling are approximate.
+      </p>
+      <p>Catalogue adapted from Ethan Blackburn’s <a href="https://bachdatabase.com/downloads">Bach Database</a>, version 2026-11-19+dec039416c, accessed December 12, 2026. Source: Bach Digital (CC BY-NC). See the <a href="https://github.com/jbaylies/Bach_Motif_Exploration/blob/main/data/bwv.csv">credits and licences for each entry</a>.
       </p>
     </div>
   </footer>
