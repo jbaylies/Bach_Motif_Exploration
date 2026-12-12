@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bach Motif Explorer — B–A–C–H, Cross Geometry &amp; Golden Ratio</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js"></script>
 </head>
 <body>
   <header class="hero">
@@ -16,7 +15,7 @@
           <h1>The <span class="accent-crimson">B–A–C–H</span> Motif, Cross Geometry &amp; <span class="accent-gold">Golden Ratio (Φ)</span></h1>
           <p class="subtitle">
             In German notation, <strong>B</strong> = B♭ and <strong>H</strong> = B♮, letting Johann Sebastian Bach sign his name as a four-note cruciform melody (<strong>B♭ – A – C – B♮</strong>).
-            Explore every occurrence across 1,121 works with <strong>automated MIDI repeat-folding</strong>, <strong>score-verified Humdrum <code>**kern</code></strong> barlines &amp; enharmonic spellings, live <strong>VexFlow</strong> notation, and Web Audio playback.
+            Explore every occurrence across 1,121 works with <strong>automated MIDI repeat-folding</strong>, <strong>score-verified Humdrum <code>**kern</code></strong> barlines &amp; enharmonic spellings, engraved score excerpts, and Web Audio playback.
           </p>
         </div>
         <a class="repo-link" href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">
@@ -73,11 +72,19 @@
       </div>
 
       <div class="score-panel">
-        <div class="panel-label">
-          <span>Sheet Music Excerpt (Rendered from MIDI via VexFlow — <strong class="accent-crimson">Crimson = B–A–C–H</strong>)</span>
-          <span id="score-caption" class="muted"></span>
+        <div class="panel-label score-heading">
+          <span>Score excerpt <span class="accent-crimson">· B–A–C–H</span></span>
+          <button id="score-zoom" type="button" aria-pressed="false" aria-controls="score-container">
+            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M12.5 12.5 18 18M5.5 8h5" />
+              <path class="plus" d="M8 5.5v5" />
+            </svg>
+            <span class="zoom-in">Enlarge</span><span class="zoom-out">Reset size</span>
+          </button>
         </div>
-        <div id="vexflow-container" class="vexflow-box"></div>
+        <div id="score-container" tabindex="0" role="region" aria-label="Sheet music"></div>
+        <div id="score-caption" class="muted"></div>
       </div>
 
       <div class="viz-two-col">
@@ -173,7 +180,7 @@
     <div class="container">
       <p>
         Generated from <a href="https://github.com/jbaylies/Bach_Motif_Exploration" target="_blank" rel="noopener">jbaylies/Bach_Motif_Exploration</a>.
-        MIDI corpus sourced from Bach Central &amp; Dave's J.S. Bach Page. Notation rendered client-side with <a href="https://www.vexflow.com/" target="_blank" rel="noopener">VexFlow</a>.
+        MIDI corpus sourced from Bach Central &amp; Dave's J.S. Bach Page. Score reductions engraved with <a href="https://www.verovio.org/" target="_blank" rel="noopener">Verovio</a>. MIDI rhythm and spelling are approximate.
       </p>
     </div>
   </footer>

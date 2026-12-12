@@ -1,4 +1,4 @@
-/* Bach Motif Explorer — VexFlow + 2D Cross Geometry + Golden Ratio Timeline + Web Audio */
+/* Bach Motif Explorer — Verovio + 2D Cross Geometry + Golden Ratio Timeline + Web Audio */
 
 const PHI_MAJOR = 0.6180339887;
 const PHI_MINOR = 0.3819660113;
@@ -6,7 +6,7 @@ const PHI_MINOR = 0.3819660113;
 let DATA = null;
 let SELECTED_ID = null;
 let AUDIO_CTX = null;
-let ACTIVE_TIMEOUTS = [];
+let activePlayback = null;
 
 const MODE_LABELS = {
   direct_melodic: "Direct Melodic",
@@ -20,13 +20,18 @@ function midiToFreq(midi) {
 }
 
 function stopPlayback() {
-  for (const t of ACTIVE_TIMEOUTS) clearTimeout(t);
-  ACTIVE_TIMEOUTS = [];
+  if (!activePlayback) return;
+  const { output, button, label, timer } = activePlayback;
+  clearTimeout(timer);
+  output.disconnect();
+  button.textContent = label;
+  activePlayback = null;
 }
 
-function playNotes(notes, bpm = 100) {
+function playNotes(notes, bpm, button) {
+  const stopping = activePlayback?.button === button;
   stopPlayback();
-  if (!notes || !notes.length) return;
+  if (stopping || !notes.length) return;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   if (!AUDIO_CTX) AUDIO_CTX = new AudioCtx();
@@ -36,18 +41,14 @@ function playNotes(notes, bpm = 100) {
   const now = AUDIO_CTX.currentTime + 0.04;
   const t0 = notes[0].rel_beat ?? 0;
 
-  // Compress long gaps if structural_downbeat spans many bars
-  let prevBeat = t0;
-  let playCursor = 0;
-
-  notes.forEach((n, idx) => {
-    const rawGap = idx === 0 ? 0 : Math.max(0.18, (n.rel_beat ?? idx) - prevBeat);
-    const clampedGap = Math.min(rawGap, 2.0);
-    if (idx > 0) playCursor += clampedGap * secPerBeat;
-    prevBeat = n.rel_beat ?? idx;
-
-    const start = now + playCursor;
-    const dur = Math.max(0.16, Math.min(1.4, (n.beats || 0.75) * secPerBeat * 0.92));
+  // Schedule from the shared score timeline so chords and both staves align.
+  const output = AUDIO_CTX.createGain();
+  output.connect(AUDIO_CTX.destination);
+  let end = now;
+  notes.forEach((n) => {
+    const start = now + (n.rel_beat - t0) * secPerBeat;
+    const dur = Math.max(0.045, n.beats * secPerBeat * 0.94);
+    end = Math.max(end, start + dur);
 
     // Gentle harpsichord/organ hybrid voice
     const osc1 = AUDIO_CTX.createOscillator();
@@ -74,13 +75,16 @@ function playNotes(notes, bpm = 100) {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(gain);
-    gain.connect(AUDIO_CTX.destination);
+    gain.connect(output);
 
     osc1.start(start);
     osc2.start(start);
     osc1.stop(start + dur + 0.03);
     osc2.stop(start + dur + 0.03);
   });
+  const timer = setTimeout(stopPlayback, (end - AUDIO_CTX.currentTime) * 1000 + 50);
+  activePlayback = { output, timer, button, label: button.textContent };
+  button.textContent = "■ Stop";
 }
 
 function getBasis() {
@@ -159,144 +163,38 @@ function renderCorpusStrip(motifs) {
   });
 }
 
-function buildVexNotes(VF, notesData, clef, annJustify) {
-  const vexNotes = notesData.map((nd) => {
-    const baseDur = nd.dur.replace("d", "");
-    const sn = new VF.StaveNote({
-      clef: clef || "treble",
-      keys: [nd.key],
-      duration: baseDur,
-      auto_stem: true,
-    });
-
-    if (nd.acc) {
-      sn.addModifier(new VF.Accidental(nd.acc), 0);
-    }
-    if (nd.dotted) {
-      VF.Dot.buildAndAttach([sn], { all: true });
-    }
-
-    if (nd.is_motif) {
-      sn.setStyle({ fillStyle: "#b91c1c", strokeStyle: "#b91c1c" });
-      const ann = new VF.Annotation(nd.letter || "")
-        .setFont("Georgia", 14, "bold")
-        .setVerticalJustification(annJustify);
-      ann.setStyle({ fillStyle: "#b91c1c" });
-      sn.addModifier(ann, 0);
-    } else {
-      sn.setStyle({ fillStyle: "#2c2825", strokeStyle: "#2c2825" });
-    }
-    return sn;
-  });
-
-  const beams = [];
-  let run = [];
-  vexNotes.forEach((sn, idx) => {
-    const d = notesData[idx].dur.replace("d", "");
-    if (d === "8" || d === "16") {
-      run.push(sn);
-      if (run.length === 4) {
-        beams.push(new VF.Beam(run));
-        run = [];
-      }
-    } else {
-      if (run.length >= 2) beams.push(new VF.Beam(run));
-      run = [];
-    }
-  });
-  if (run.length >= 2) beams.push(new VF.Beam(run));
-  return { vexNotes, beams };
+function centerMotif(box) {
+  const img = box.querySelector("img");
+  if (!img || !img.naturalWidth) return;
+  box.scrollLeft = img.width * Number(img.dataset.focus) - box.clientWidth / 2;
 }
 
-function renderVexFlow(motif) {
-  const container = document.getElementById("vexflow-container");
-  container.innerHTML = "";
-
-  const VF = window.Vex && window.Vex.Flow;
-  if (!VF) {
-    container.innerHTML = `<p class="muted">VexFlow library could not load. Notes: ${motif.note_names.join(" – ")}</p>`;
-    return;
-  }
-
-  const excerpt = motif.excerpt;
-  if (excerpt.clef === "grand") {
-    const trebleData = excerpt.treble || [];
-    const bassData = excerpt.bass || [];
-    const maxLen = Math.max(trebleData.length, bassData.length, 4);
-    const width = Math.max(680, Math.min(1060, maxLen * 62 + 150));
-    const height = 265;
-
-    const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-    renderer.resize(width, height);
-    const ctx = renderer.getContext();
-
-    const staveTop = new VF.Stave(34, 24, width - 54);
-    staveTop.addClef("treble");
-    try { staveTop.addTimeSignature(excerpt.time_sig || "4/4"); } catch (_) { staveTop.addTimeSignature("4/4"); }
-    staveTop.setContext(ctx).draw();
-
-    const staveBot = new VF.Stave(34, 134, width - 54);
-    staveBot.addClef("bass");
-    try { staveBot.addTimeSignature(excerpt.time_sig || "4/4"); } catch (_) { staveBot.addTimeSignature("4/4"); }
-    staveBot.setContext(ctx).draw();
-
-    new VF.StaveConnector(staveTop, staveBot).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();
-    new VF.StaveConnector(staveTop, staveBot).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
-    new VF.StaveConnector(staveTop, staveBot).setType(VF.StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();
-
-    const fmtW = width - 150;
-    if (trebleData.length) {
-      const { vexNotes, beams } = buildVexNotes(VF, trebleData, "treble", VF.Annotation.VerticalJustify.TOP);
-      const vTop = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(vexNotes);
-      new VF.Formatter().joinVoices([vTop]).format([vTop], fmtW);
-      vTop.draw(ctx, staveTop);
-      beams.forEach((b) => b.setContext(ctx).draw());
-    }
-    if (bassData.length) {
-      const { vexNotes, beams } = buildVexNotes(VF, bassData, "bass", VF.Annotation.VerticalJustify.BOTTOM);
-      const vBot = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(vexNotes);
-      new VF.Formatter().joinVoices([vBot]).format([vBot], fmtW);
-      vBot.draw(ctx, staveBot);
-      beams.forEach((b) => b.setContext(ctx).draw());
-    }
-
-    document.getElementById("score-caption").textContent =
-      `Grand Staff (Treble + Bass) · Meter: ${excerpt.time_sig} · ${motif.voice}`;
-    return;
-  }
-
-  const notesData = excerpt.notes || [];
-  if (!notesData.length) return;
-
-  const width = Math.max(660, Math.min(1060, notesData.length * 56 + 130));
-  const height = 160;
-
-  const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-  renderer.resize(width, height);
-  const ctx = renderer.getContext();
-
-  const stave = new VF.Stave(16, 26, width - 32);
-  stave.addClef(excerpt.clef || "treble");
-  if (excerpt.time_sig) {
-    try {
-      stave.addTimeSignature(excerpt.time_sig);
-    } catch (_) {
-      stave.addTimeSignature("4/4");
-    }
-  }
-  stave.setContext(ctx).draw();
-
-  const { vexNotes, beams } = buildVexNotes(VF, notesData, excerpt.clef || "treble", VF.Annotation.VerticalJustify.TOP);
-  const voice = new VF.Voice({ num_beats: 4, beat_value: 4 });
-  voice.setStrict(false);
-  voice.addTickables(vexNotes);
-
-  new VF.Formatter().joinVoices([voice]).format([voice], width - 120);
-  voice.draw(ctx, stave);
-  beams.forEach((b) => b.setContext(ctx).draw());
-
+function renderScore(motif) {
+  const { clef, time_sig, assumed_meter } = motif.excerpt;
+  const staff = clef === "grand" ? "Grand staff" : clef === "bass" ? "Bass clef" : "Treble clef";
+  const source = motif.source_format === "kern_score" ? "Humdrum score" : "Quantized MIDI";
+  const meter = assumed_meter ? time_sig + " (assumed)" : time_sig;
+  const box = document.getElementById("score-container");
+  const zoom = document.getElementById("score-zoom");
+  const score = new Image();
+  score.dataset.focus = motif.excerpt.focus;
+  score.alt = `${staff}, ${meter}. Highlighted notes ${motif.note_names.join(" – ")} in ${motif.title}`;
   document.getElementById("score-caption").textContent =
-    `Clef: ${excerpt.clef} · Meter: ${excerpt.time_sig} · Voice: ${motif.voice}`;
+    `${staff} · ${meter} · ${source} · ${motif.voice}`;
+  box.classList.remove("enlarged");
+  zoom.setAttribute("aria-pressed", "false");
+  zoom.disabled = true;
+  score.onload = () => {
+    if (!box.contains(score)) return;
+    box.style.setProperty("--score-width", score.naturalWidth + "px");
+    zoom.disabled = false;
+    centerMotif(box);
+  };
+  score.onerror = () => {
+    if (box.contains(score)) box.textContent = "Score unavailable. " + score.alt;
+  };
+  box.replaceChildren(score);
+  score.src = `data/scores/${motif.id}.svg`;
 }
 
 function renderCrossGeometry(motif) {
@@ -366,7 +264,7 @@ function renderCrossGeometry(motif) {
   `;
 
   document.getElementById("cross-caption").textContent = motif.is_cross
-    ? `Crossbar (B→H) × Shaft (A→C) · ${motif.cross_angle_deg}°`
+    ? `${p1.letter}–${p4.letter} × ${p2.letter}–${p3.letter} · ${motif.cross_angle_deg}°`
     : "Non-cruciform contour";
 
   document.getElementById("geom-stats").innerHTML = `
@@ -445,7 +343,7 @@ function selectMotif(id, scrollIntoView = false) {
   document.getElementById("insp-meta").textContent =
     `${repeatNote} · Notes: ${motif.note_names.join(" – ")} · File: ${motif.file}`;
 
-  renderVexFlow(motif);
+  renderScore(motif);
   renderCrossGeometry(motif);
   renderPhiBars(motif);
   renderCorpusStrip(DATA.motifs);
@@ -611,22 +509,29 @@ async function init() {
   renderDoubleCrosses();
   renderTable();
 
-  // Bind controls
+  // Rebuilding rows on search blur would cancel the first click on a result.
   ["search-input", "basis-select", "source-filter", "mode-filter", "sort-select", "chk-cross", "chk-phi"].forEach((id) => {
     document.getElementById(id).addEventListener("input", renderTable);
-    document.getElementById(id).addEventListener("change", renderTable);
+
   });
 
-  document.getElementById("btn-play").addEventListener("click", () => {
+  document.getElementById("score-zoom").addEventListener("click", (event) => {
+    const box = document.getElementById("score-container");
+    const enlarged = box.classList.toggle("enlarged");
+    event.currentTarget.setAttribute("aria-pressed", String(enlarged));
+    centerMotif(box);
+  });
+
+  document.getElementById("btn-play").addEventListener("click", (event) => {
     const m = DATA.motifs.find((x) => x.id === SELECTED_ID);
-    if (m) playNotes(m.excerpt.notes, 96);
+    if (m) playNotes(m.excerpt.notes, 96, event.currentTarget);
   });
 
-  document.getElementById("btn-play-motif").addEventListener("click", () => {
+  document.getElementById("btn-play-motif").addEventListener("click", (event) => {
     const m = DATA.motifs.find((x) => x.id === SELECTED_ID);
     if (m) {
       const only = m.excerpt.notes.filter((n) => n.is_motif);
-      playNotes(only.length ? only : m.excerpt.notes, 80);
+      playNotes(only, 80, event.currentTarget);
     }
   });
 
